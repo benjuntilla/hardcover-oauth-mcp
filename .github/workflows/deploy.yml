@@ -23,6 +23,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          # mise-action 5.5+: replace a cached mise older than this instead of keeping it;
+          # 2026.12.0 retries GitHub's `618 jwt:expired` download responses.
+          min_version: "2026.12.0"
       - run: mise run check
 
   e2e:
@@ -37,6 +41,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          # mise-action 5.5+: replace a cached mise older than this instead of keeping it;
+          # 2026.12.0 retries GitHub's `618 jwt:expired` download responses.
+          min_version: "2026.12.0"
       - run: mise run test:e2e
 
   deploy:
@@ -52,6 +60,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          # mise-action 5.5+: replace a cached mise older than this instead of keeping it;
+          # 2026.12.0 retries GitHub's `618 jwt:expired` download responses.
+          min_version: "2026.12.0"
       - run: mise run deploy --stage prod --yes
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
