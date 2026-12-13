@@ -1,0 +1,23 @@
+# Local extension of Std.Headings.Capitalization (added in Std v0.2.2): same
+# $sentence rule, plus this project's proper nouns as exceptions.
+extends: capitalization
+message: "'%s' should use sentence-style capitalization."
+level: suggestion
+scope: heading
+match: $sentence
+exceptions:
+  - CLI
+  - Docker
+  - gRPC
+  - I
+  - JSON
+  - Kubernetes
+  - Linux
+  - macOS
+  - TypeScript
+  - URLs
+  - Windows
+  - Alchemy
+  - Cloudflare
+  - Hardcover
+  - hardcover-oauth-mcp

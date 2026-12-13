@@ -8,6 +8,8 @@ node_modules/
 /.amp/in/
 dist/
 .astro/
-# Vale's style packages, downloaded by `vale sync`; the project vocabulary is tracked.
+# Vale's style packages, downloaded by `vale sync`; the project vocabulary and the
+# local Local style (which extends Std's heading-capitalization rule) are tracked.
 /.vale/*
 !/.vale/config/
+!/.vale/Local/
