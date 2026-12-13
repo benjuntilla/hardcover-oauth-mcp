@@ -1,4 +1,5 @@
 amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
 
 hooks {
   ["pre-commit"] {
@@ -6,6 +7,7 @@ hooks {
     stash = "git"
     steps {
       ["check"] { check = "mise run check" }
+      ["gh_actions_lock"] = Builtins.gh_actions_lock
     }
   }
   ["pre-push"] {
