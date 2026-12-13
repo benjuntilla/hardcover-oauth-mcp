@@ -13,6 +13,10 @@ Manage your [Hardcover](https://hardcover.app) library, reading progress, review
 <!-- The prompts are in the reader's own voice. -->
 <!-- vale Std.Usage.FirstPersonSingular = NO -->
 
+<table class="workflows" role="presentation">
+<tr>
+<td width="33%" valign="top">
+
 ### Track a book
 
 1. "I'm on page 212 of _Piranesi_." _The book moves to Currently Reading and the page goes on its reading session._
@@ -20,31 +24,52 @@ Manage your [Hardcover](https://hardcover.app) library, reading progress, review
 
 ![Claude, asked "I'm on page 212 of Piranesi by Susanna Clarke," checks Currently Reading, searches Hardcover, and updates the reading progress](site/screenshots/claude-update-progress.png)
 
+</td>
+<td width="33%" valign="top">
+
 ### Plan what's next
 
 1. "Add _Kindred_ and _The Dispossessed_ to my want-to-read."
 2. "Make a ranked list called Summer with both, _Kindred_ first."
 3. "Move _The Dispossessed_ to the top."
 
+</td>
+<td width="33%" valign="top">
+
 ### Set a reading goal
 
 1. "Set a goal of 30 books this year."
 2. "How am I doing on my goal?"
+
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
 
 ### Keep a journal
 
 1. "Save this quote from _Piranesi_: 'The Beauty of the House is immeasurable; its Kindness infinite.'"
 2. "Show my notes on _Piranesi_."
 
+</td>
+<td width="33%" valign="top">
+
 ### Pick an edition
 
 1. "Which audiobook editions of _Dune_ are there, and how long are they?"
 2. "Switch my copy to the shortest one."
 
+</td>
+<td width="33%" valign="top">
+
 ### Ask anything else
 
 1. "Which of the books I read last year had the most pages?" _With no tool for that, the client looks up the API with `hardcover_find_operations` and runs a read-only `hardcover_query`._
 2. "Answer the prompt 'What book made you cry uncontrollably?' with _Kindred_." _The client finds the prompt with `hardcover_search`, looks up the mutation with `hardcover_find_operations`, and runs `hardcover_mutate`._
+
+</td>
+</tr>
+</table>
 
 <!-- vale Std.Usage.FirstPersonSingular = YES -->
 

@@ -156,6 +156,47 @@ td:nth-child(2) {
   min-width: 13rem;
 }
 
+/* GitHub uses the table layout. On the site, let the workflow cards stack on narrow screens. */
+.workflows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  width: 100%;
+}
+
+.workflows tbody,
+.workflows tr {
+  display: contents;
+}
+
+.workflows td {
+  display: block;
+  width: auto;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.workflows h3 {
+  margin-top: 0;
+}
+
+.workflows ol {
+  padding-left: 1.25em;
+}
+
+.workflows td > :last-child {
+  margin-bottom: 0;
+}
+
+@media (width < 640px) {
+  .workflows {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Screenshots fill the prose column; the rule keeps their light backgrounds from blending into the page. */
 img {
   display: block;
