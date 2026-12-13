@@ -30,7 +30,7 @@ const siteLinks = defineMdastPlugin({
       return
     }
     const url = PAGE_ROUTES[node.url] ?? `${REPOSITORY_BLOB}${node.url}`
-    ctx.setProperty(node, "url", url)
+    ctx.setField(node, "url", url)
   },
   name: "site-links",
 })
