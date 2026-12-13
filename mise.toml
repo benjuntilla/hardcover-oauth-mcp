@@ -35,8 +35,8 @@ description = "Tail Worker logs, e.g. `mise run logs --stage prod`"
 run = "bun alchemy logs --tail"
 
 [tasks.typecheck]
-description = "Type-check with bun check (same diagnostics as TypeScript 7's tsc, about 3x faster)"
-run = "bun check"
+description = "Type-check with bun check (same diagnostics as TypeScript 7's tsc, about 3x faster), then the browser-side views"
+run = ["bun check", "bun check -p views"]
 
 [tasks.test]
 description = "Unit and integration tests (no network, no Cloudflare account)"
@@ -90,6 +90,10 @@ run = "bun scripts/sync-schema.ts"
 description = "End-to-end run: the Worker in workerd via `alchemy dev`, a mock Hardcover, and a scripted MCP client"
 env = { E2E = "1" }
 run = "bun test test/e2e.test.ts --timeout 60000"
+
+[tasks."views:build"]
+description = "Rebuild src/generated/views.json, the MCP Apps views the Worker serves, from views/"
+run = "bun scripts/build-views.ts"
 
 [tasks."docs:tools"]
 description = "Regenerate the README tool table from the toolkit"

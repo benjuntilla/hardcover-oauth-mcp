@@ -1,9 +1,11 @@
 /**
  * Unit tests: the query guard, the GraphQL executor against a scripted
- * endpoint, scope handling, the user allowlist, and the README tool table.
+ * endpoint, scope handling, the user allowlist, the README tool table, and the
+ * built MCP Apps views.
  */
 import { Array as Arr, Effect, Exit, Option, Schema, pipe } from "effect"
 import { MAX_BODY_BYTES, withBoundedBody } from "#src/request-body.ts"
+import { VIEWS_JSON, buildViews } from "#root/scripts/build-views.ts"
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
 import { inspect, missingScopes } from "#src/hardcover/guard.ts"
 import { installScriptedFetch, run } from "#test/unit-executor.ts"
@@ -277,6 +279,14 @@ describe("docs", () => {
       Effect.gen(function* toolTable() {
         const text = yield* readme
         expect(TOOLS_TABLE.exec(text)?.groups?.table).toBe(toolsTable())
+      }),
+    ))
+
+  test("src/generated/views.json matches views/ (run `mise run views:build`)", () =>
+    Effect.runPromise(
+      Effect.gen(function* viewsBuild() {
+        const committed = yield* Effect.promise(() => Bun.file(VIEWS_JSON).text())
+        expect(yield* buildViews).toBe(committed)
       }),
     ))
 })

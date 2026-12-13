@@ -323,4 +323,4 @@ const LibraryToolkitLive = LibraryToolkit.toLayer(libraryHandlers)
  * Application module, not a public API.
  * @internal
  */
-export { LibraryToolkitLive }
+export { LibraryToolkitLive, currentlyReading }

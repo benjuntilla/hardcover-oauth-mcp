@@ -21,6 +21,7 @@ import {
 } from "./library-params.ts"
 import { Id, Json, JsonList, Limit, Offset, Privacy, Status } from "./common.ts"
 import { Tool, Toolkit } from "effect/ai"
+import { BOOKS_VIEW } from "#src/mcp/views.ts"
 import { Schema } from "effect"
 import { hardcoverTool } from "#src/mcp/define.ts"
 
@@ -37,6 +38,7 @@ const ListLibrary = hardcoverTool({
   scopes: ["read:library"],
   success: Schema.Struct({ books: JsonList, total: Schema.Int }),
   title: "List your library",
+  view: BOOKS_VIEW,
 })
 
 const CurrentlyReading = hardcoverTool({
@@ -47,6 +49,7 @@ const CurrentlyReading = hardcoverTool({
   scopes: ["read:library"],
   success: Schema.Struct({ books: JsonList }),
   title: "Currently reading",
+  view: BOOKS_VIEW,
 })
 
 const ListReviews = hardcoverTool({

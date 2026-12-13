@@ -8,6 +8,8 @@ import { Array as Arr, Effect, ErrorReporter, Layer, Logger, Option, Record as R
 import { HardcoverToolkit, HardcoverToolkitLive } from "#src/mcp/toolkit.ts"
 import { HttpRouter, HttpServer } from "effect/http"
 import { McpProtocol, McpSchema, McpServer, Toolkit } from "effect/ai"
+import { UI_EXTENSION, ViewsLive } from "#src/mcp/views.ts"
+import { PromptsLive } from "#src/mcp/prompts.ts"
 import { Session } from "#src/mcp/session.ts"
 import type { ToolPolicy } from "#src/mcp/define.ts"
 import { toolPolicy } from "#src/mcp/define.ts"
@@ -95,8 +97,8 @@ const ReportDefects = Layer.mergeAll(
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
 /**
- * A fetch handler serving `/mcp` for one connection. Only the tools its scopes
- * allow are registered, so `tools/list` shows exactly what it can call.
+ * A fetch handler serving `/mcp` for one connection. Only the tools and prompts its
+ * scopes allow are registered, so `tools/list` and `prompts/list` show exactly what it can use.
  * @param {object} options The connection and where the client reached it.
  * @param {Session["Service"]} options.session The connection.
  * @param {string} options.origin The origin the client reached the server at, for icon URLs.
@@ -119,11 +121,12 @@ const makeMcpHandler = (options: {
   )
   // The handlers layer covers every tool; registration only looks up the ones in this toolkit.
   const toolkit = Toolkit.make(...tools)
-  const app = McpServer.toolkit(toolkit).pipe(
+  const app = Layer.mergeAll(McpServer.toolkit(toolkit), PromptsLive(session.scopes), ViewsLive).pipe(
     Layer.provideMerge(HardcoverToolkitLive),
     Layer.provideMerge(
       McpServer.layerHttp({
         allowSessionTermination: true,
+        extensions: { [UI_EXTENSION]: {} },
         icons: serverIcons,
         instructions: SERVER_INFO.instructions,
         name: SERVER_INFO.name,

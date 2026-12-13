@@ -1,10 +1,11 @@
 /**
  * The sessionful 2025 revisions of the MCP server: initialization hands out a
- * session (and, from 2025-11-25, the server's icons), and the tool list only
- * shows what the connection's scopes allow.
+ * session (and, from 2025-11-25, the server's icons), the tool and prompt lists
+ * only show what the connection's scopes allow, and MCP Apps hosts get the
+ * books view.
  */
 import { Array as Arr, Effect, ManagedRuntime, Option, Schema, String as Str, Struct, pipe } from "effect"
-import { MCP_ORIGIN, post, toolHarness } from "#test/tools-harness.ts"
+import { MCP_ORIGIN, clearCalls, post, sent, toolHarness } from "#test/tools-harness.ts"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { ToolHarness } from "#test/tools-harness.ts"
 
@@ -19,6 +20,8 @@ const JSON_START = "{"
 const JSON_NULL_TEXT = "null"
 
 const runtime = ManagedRuntime.make(toolHarness(new Set(["read:me:content", "read:catalog"])))
+const reader = ManagedRuntime.make(toolHarness(new Set(["read:library"])))
+const libraryRuntime = ManagedRuntime.make(toolHarness(new Set(["read:library", "write:library", "read:goals"])))
 
 const Initialized = Schema.Struct({ protocolVersion: Schema.String })
 const ToolList = Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) })
@@ -36,6 +39,27 @@ const RegistryEntry = Schema.Struct({
 const IconsMessage = Schema.fromJsonString(Schema.Struct({ result: Schema.Struct({ serverInfo: ServerInfo }) }))
 const ToolListMessage = Schema.fromJsonString(Schema.Struct({ result: ToolList }))
 const ToolCallMessage = Schema.fromJsonString(Schema.Struct({ result: ToolCalled }))
+const PromptList = Schema.Struct({ prompts: Schema.Array(Schema.Struct({ name: Schema.String })) })
+const PromptListMessage = Schema.fromJsonString(Schema.Struct({ result: PromptList }))
+const PromptText = Schema.Struct({ content: Schema.Struct({ text: Schema.String }) })
+const PromptMessages = Schema.Struct({ messages: Schema.Array(PromptText) })
+const PromptMessage = Schema.fromJsonString(Schema.Struct({ result: PromptMessages }))
+const Completion = Schema.Struct({ completion: Schema.Struct({ values: Schema.Array(Schema.String) }) })
+const CompletionMessage = Schema.fromJsonString(Schema.Struct({ result: Completion }))
+const ViewUri = Schema.Struct({ resourceUri: Schema.String })
+const ViewLink = Schema.Struct({ ui: Schema.optionalKey(ViewUri) })
+const LinkedTool = Schema.Struct({ meta: Schema.optionalKey(ViewLink), name: Schema.String }).pipe(Schema.encodeKeys({ meta: "_meta" }))
+const LinkedTools = Schema.Struct({ tools: Schema.Array(LinkedTool) })
+const LinkedToolsMessage = Schema.fromJsonString(Schema.Struct({ result: LinkedTools }))
+const ViewCsp = Schema.Struct({ resourceDomains: Schema.Array(Schema.String) })
+const ViewPolicy = Schema.Struct({ ui: Schema.Struct({ csp: ViewCsp }) })
+const ViewContents = Schema.Struct({ meta: ViewPolicy, mimeType: Schema.String, text: Schema.String }).pipe(
+  Schema.encodeKeys({ meta: "_meta" }),
+)
+const ViewRead = Schema.Struct({ contents: Schema.Array(ViewContents) })
+const ViewMessage = Schema.fromJsonString(Schema.Struct({ result: ViewRead }))
+const BOOKS_VIEW = "ui://hardcover/books"
+const TITLE_REQUESTS = 1
 
 type SessionHeaders = Readonly<Record<string, string>>
 
@@ -135,6 +159,83 @@ const onProduction = (urls: ReadonlyArray<string>): ReadonlyArray<string> =>
     Arr.map((url) => `${PRODUCTION_ORIGIN}${new URL(url).pathname}`),
   )
 
+/**
+ * Sends one request in a session.
+ * @param {object} options The session and the request.
+ * @param {SessionHeaders} options.inSession The session's headers.
+ * @param {string} options.method The method.
+ * @param {unknown} options.params Its params, if any.
+ * @returns {Effect.Effect<string, Schema.SchemaError, ToolHarness>} The answer's JSON text.
+ */
+const ask = (options: {
+  readonly inSession: SessionHeaders
+  readonly method: string
+  readonly params?: unknown
+}): Effect.Effect<string, Schema.SchemaError, ToolHarness> =>
+  post({ body: { id: 9, jsonrpc: "2.0", method: options.method, params: options.params }, headers: options.inSession }).pipe(
+    Effect.flatMap(messageText),
+  )
+
+const promptNames = (inSession: SessionHeaders): Effect.Effect<ReadonlyArray<string>, Schema.SchemaError, ToolHarness> =>
+  ask({ inSession, method: "prompts/list" }).pipe(
+    Effect.flatMap(Schema.decodeEffect(PromptListMessage)),
+    Effect.map(({ result }) =>
+      pipe(
+        result.prompts,
+        Arr.map((prompt) => prompt.name),
+      ),
+    ),
+  )
+
+const completesFromOneRequest = (inSession: SessionHeaders): Effect.Effect<void, Schema.SchemaError, ToolHarness> =>
+  Effect.gen(function* completeFromOneRequest() {
+    yield* clearCalls
+    const params = { argument: { name: "book", value: "du" }, ref: { name: "log_progress", type: "ref/prompt" } }
+    const complete = ask({ inSession, method: "completion/complete", params }).pipe(Effect.flatMap(Schema.decodeEffect(CompletionMessage)))
+    const first = yield* complete
+    const again = yield* complete
+    expect([first.result.completion.values, again.result.completion.values]).toEqual([["Dune"], ["Dune"]])
+    expect(yield* sent("GetLibrary")).toHaveLength(TITLE_REQUESTS)
+  })
+
+const fillsArguments = (inSession: SessionHeaders): Effect.Effect<void, Schema.SchemaError, ToolHarness> =>
+  Effect.gen(function* fillArguments() {
+    const params = { arguments: { book: "Dune", rating: "4.5" }, name: "finish_book" }
+    const prompt = yield* ask({ inSession, method: "prompts/get", params }).pipe(Effect.flatMap(Schema.decodeEffect(PromptMessage)))
+    const [message] = prompt.result.messages
+    expect(message?.content.text).toBe("I finished Dune today. Mark it as read on Hardcover and rate it 4.5 stars.")
+  })
+
+const readOnlyPrompts = Effect.gen(function* readOnlyPrompts() {
+  const inSession = yield* initialize
+  expect(yield* promptNames(inSession)).toEqual(["pick_next_read"])
+})
+
+const completesTitles = Effect.gen(function* completesTitles() {
+  const inSession = yield* initialize
+  expect(yield* promptNames(inSession)).toEqual(["log_progress", "finish_book", "pick_next_read", "year_in_review"])
+  yield* completesFromOneRequest(inSession)
+  yield* fillsArguments(inSession)
+})
+
+const servesBooksView = Effect.gen(function* servesBooksView() {
+  const inSession = yield* initialize
+  const listed = yield* ask({ inSession, method: "tools/list" }).pipe(Effect.flatMap(Schema.decodeEffect(LinkedToolsMessage)))
+  const linked = pipe(
+    listed.result.tools,
+    Arr.filter((tool) => tool.meta?.ui?.resourceUri === BOOKS_VIEW),
+    Arr.map((tool) => tool.name),
+  )
+  expect(linked).toEqual(["hardcover_list_library", "hardcover_currently_reading"])
+  const read = yield* ask({ inSession, method: "resources/read", params: { uri: BOOKS_VIEW } }).pipe(
+    Effect.flatMap(Schema.decodeEffect(ViewMessage)),
+  )
+  const [view] = read.result.contents
+  expect(view?.mimeType).toBe("text/html;profile=mcp-app")
+  expect(view?.meta.ui.csp.resourceDomains).toEqual(["https://assets.hardcover.app"])
+  expect(view?.text).toContain('<script type="module">')
+})
+
 const servesIcons = Effect.gen(function* servesIcons() {
   const init = yield* post({
     body: {
@@ -175,16 +276,24 @@ const servesIcons = Effect.gen(function* servesIcons() {
 const sessionFlow = Effect.gen(function* sessionFlow() {
   const inSession = yield* initialize
   yield* listsScopedTools(inSession)
+  expect(yield* promptNames(inSession)).toEqual([])
   yield* callsInSession(inSession)
 })
 
 describe("protocol", () => {
-  beforeAll(() => runtime.context())
+  beforeAll(() => Promise.all([runtime.context(), libraryRuntime.context(), reader.context()]))
 
-  afterAll(() => runtime.dispose())
+  afterAll(() => Promise.all([runtime.dispose(), libraryRuntime.dispose(), reader.dispose()]))
 
-  test("2025-06-18 clients get a session, and only the tools their scopes allow", () => runtime.runPromise(sessionFlow))
+  test("2025-06-18 clients get a session, and only the tools and prompts their scopes allow", () => runtime.runPromise(sessionFlow))
 
   test("2025-11-25 clients get icons that the site serves from the server's own origin, matching server.json", () =>
     runtime.runPromise(servesIcons))
+
+  test("read-only library access grants recommendations but not writes or goal summaries", () => reader.runPromise(readOnlyPrompts))
+
+  test("library connections get prompts whose book titles complete from one Hardcover request a minute", () =>
+    libraryRuntime.runPromise(completesTitles))
+
+  test("MCP Apps hosts get the books view, with its sandbox policy, for the library tools", () => reader.runPromise(servesBooksView))
 })

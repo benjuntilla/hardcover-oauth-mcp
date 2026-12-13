@@ -7,6 +7,7 @@ Manage your [Hardcover](https://hardcover.app) library, reading progress, review
 - **Works in web and mobile clients.** The public instance is a hosted remote server, so Claude on the web and on phones, ChatGPT, and other remote clients can connect to it. Other Hardcover MCP servers run on your own computer, where only desktop clients can reach them.
 - **Sign in with Hardcover (OAuth).** No pasting unsafe API keys. Each person connects their own account through Hardcover's OAuth and picks which permissions to grant.
 - **61 read/write tools.** The task tools cover the library, progress, reviews, journal, lists, goals, follows, notifications, vibes, similar books, profile pins, and imports. Six raw GraphQL and schema-discovery tools reach anything else in the Hardcover API.
+- **[Prompts](#prompts) and a book view.** Start common tasks from your client's prompt menu. Clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) show book covers and reading progress in the chat.
 
 ## Example workflows
 
@@ -98,6 +99,8 @@ It runs on the Cloudflare Developer Platform (Workers, Durable Objects, and KV),
 
 The Worker is an OAuth authorization server for MCP clients, built on `@cloudflare/workers-oauth-provider`. It supports dynamic client registration and Client ID Metadata Documents.
 
+The `hardcover_currently_reading` and `hardcover_list_library` tools link to the MCP Apps resource `ui://hardcover/books`. The view runs in the client's sandbox and loads only cover images from Hardcover. Clients without MCP Apps still get text results. After you edit `views/`, run `mise run views:build` to rebuild `src/generated/views.json`.
+
 The Worker checks each `/mcp` request (token, allowlist, the server's own rate limit, scopes) and forwards it to the connection's Durable Object. The object runs Effect's MCP server. It speaks the sessionless 2026-07-28 revision as well as 2025-11-25, 2025-06-18, and 2025-03-26. Sessions for the 2025 revisions live in the object's memory. When Cloudflare evicts an idle object, its sessions end: the client gets a 404 and, as the protocol requires, starts a new session.
 
 ## Tools
@@ -180,6 +183,17 @@ Kinds: read, write (adds or changes data), and delete. A tool appears only if yo
 The raw tools check each document's operation kind, root fields, needed scopes, and size (at most 10 top-level fields) before sending it. They also reject text operators Hardcover has disabled, such as `_like` and `_regex`. Mistakes come back as clear errors instead of using up your Hardcover rate limit. `hardcover_find_operations` and `hardcover_describe_type` search an index built from [Hardcover's API docs](https://github.com/hardcoverapp/hardcover-docs). `hardcover_find_operations` ranks operations by how well their names and return types match, so a phrase like "add a book to a list" works. For a type name that doesn't exist, `hardcover_describe_type` suggests the closest ones, so `UserBook` points to `user_books`.
 
 Hardcover's rate limits are per user, and every app shares them. Each user gets 60 requests a minute (bursts of 10, or 15 for Supporters) and 5,000 a day (50,000 for Supporters). Each top-level field costs one request.
+
+## Prompts
+
+Clients list these in their prompt menu or as slash commands. A prompt appears only if you granted the scopes its tools need. The book argument autocompletes from your Currently Reading shelf in clients that support completions.
+
+| Prompt | What it does | Arguments |
+| --- | --- | --- |
+| `log_progress` | Update where you are in a book | `book`, `progress` (a page, a percentage, or a time) |
+| `finish_book` | Mark a book read, and optionally rate it | `book`, `rating` (optional) |
+| `pick_next_read` | Suggest three books from your Want to Read shelf | `mood` (optional) |
+| `year_in_review` | Sum up a year: books, pages, favorites, and your goal | `year` (optional, defaults to this year) |
 
 ## Deploy your own
 

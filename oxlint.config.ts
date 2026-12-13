@@ -4,6 +4,8 @@ import { defineConfig } from "oxlint"
 
 /** Platform types whose typings are mutable but which the code treats as values. */
 const PLATFORM_TYPES = [
+  "HTMLElement",
+  "MessageEvent",
   "Buffer",
   "DurableObjectState",
   "DurableObjectStorage",
@@ -95,6 +97,19 @@ export default defineConfig({
   ignorePatterns: ["dist/**", ".astro/**", "node_modules/**"],
   options: { typeAware: true },
   overrides: [
+    {
+      // The sandboxed view uses native methods instead of shipping Effect in the HTML resource.
+      env: { browser: true, builtin: true, es2024: true },
+      files: ["views/**"],
+      rules: {
+        "effecttsgo/missing-pipeable-signature": "off",
+        "effecttsgo/prefer-effect-array": "off",
+        "effecttsgo/prefer-effect-record": "off",
+        "eslint/no-undefined": "off",
+        // A view's entry point connects to the host at load; there are no tests to hook into.
+        "jest/require-hook": "off",
+      },
+    },
     {
       files: ["**/*.astro"],
       globals: { Astro: "readonly" },

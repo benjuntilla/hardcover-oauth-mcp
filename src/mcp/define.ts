@@ -8,9 +8,11 @@
  *   librarian roles) that every call needs. Shown in the title and
  *   description and in `_meta`; Hardcover itself enforces them. Scopes that
  *   carry their own requirement are also listed in `_meta`.
+ * - `view`: the MCP Apps view (src/mcp/views.ts) hosts render the result
+ *   with, as `_meta.ui.resourceUri`.
  * - MCP annotations derive from `kind`.
  */
-import { Array as Arr, Context, Option, Record as Rec, Schema, pipe } from "effect"
+import { Array as Arr, Context, Option, Record as Rec, Schema, Struct, pipe } from "effect"
 import { ALL_SCOPES } from "#src/hardcover/scopes.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
 import type { Requirement } from "#src/hardcover/scopes.ts"
@@ -83,6 +85,8 @@ interface HardcoverToolConfig<Name extends string, Parameters extends Parameters
   readonly destructive?: boolean
   /** Overrides the default (true for `read` and `update`). */
   readonly idempotent?: boolean
+  /** The `ui://` view that shows the result in hosts with MCP Apps. */
+  readonly view?: string
 }
 
 /** A tool made by `hardcoverTool()`. */
@@ -161,6 +165,14 @@ const policyMeta = (policy: ToolPolicy): Readonly<Record<string, unknown>> => {
 }
 
 /**
+ * The `_meta` that links a tool to its MCP Apps view.
+ * @param {Option.Option<string>} view The view's `ui://` URI, if the tool has one.
+ * @returns {Record<string, unknown>} The `_meta` entry, or none.
+ */
+const viewMeta = (view: Option.Option<string>): Readonly<Record<string, unknown>> =>
+  Option.match(view, { onNone: () => ({}), onSome: (resourceUri) => ({ ui: { resourceUri } }) })
+
+/**
  * Makes a tool with this server's conventions; see the module comment.
  * @param {HardcoverToolConfig} config The tool's name, schemas, and policy.
  * @returns {HardcoverTool} The tool.
@@ -170,6 +182,14 @@ const hardcoverTool = <const Name extends string, Parameters extends ParametersS
 ): HardcoverTool<Name, Parameters, Success> => {
   const requires = config.requires ?? []
   const scopeRequires = scopeRequirements(Arr.appendAll(config.scopes, config.anyOf ?? []))
+  const policy = policyMeta({
+    anyOf: Option.fromNullishOr(config.anyOf),
+    kind: config.kind,
+    requires,
+    scopeRequires,
+    scopes: config.scopes,
+  })
+  const view = viewMeta(Option.fromNullishOr(config.view))
   return Tool.make(config.name, {
     dependencies: [Session],
     description: describedNeeds(config.description, requires),
@@ -182,10 +202,7 @@ const hardcoverTool = <const Name extends string, Parameters extends ParametersS
     .annotate(Tool.Destructive, config.destructive ?? config.kind === "delete")
     .annotate(Tool.Idempotent, config.idempotent ?? (config.kind === "read" || config.kind === "update"))
     .annotate(Tool.OpenWorld, true)
-    .annotate(
-      Tool.Meta,
-      policyMeta({ anyOf: Option.fromNullishOr(config.anyOf), kind: config.kind, requires, scopeRequires, scopes: config.scopes }),
-    )
+    .annotate(Tool.Meta, Struct.assign(policy, view))
 }
 
 /**
