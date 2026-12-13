@@ -13,8 +13,6 @@
     { matchManagers: ["bun"], matchUpdateTypes: ["minor", "patch"], groupName: "bun" },
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "GitHub Actions" },
     { matchManagers: ["mise"], matchUpdateTypes: ["minor", "patch"], groupName: "mise tools" },
-    // hk's version lives only in mise.toml; hk.pkl amends "hk:/Config.pkl", which the
-    // installed hk binary serves, so there is no versioned URL left to bump.
     { matchDepNames: ["hk"], groupName: "hk" },
   ],
 }
