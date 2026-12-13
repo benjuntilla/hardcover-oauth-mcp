@@ -1,4 +1,6 @@
-amends "package://github.com/jdx/hk/releases/download/v2.15.0/hk@2.15.0#/Config.pkl"
+// hk: URIs (hk 2.15+) are served by the installed hk binary, so this config needs
+// no version bump on hk upgrades; the hk version itself stays pinned in mise.toml.
+amends "hk:/Config.pkl"
 
 hooks {
   ["pre-commit"] {
