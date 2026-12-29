@@ -9,7 +9,9 @@ hk = "2.18.0"
 vale = "3.32.0"
 zizmor = "1.33.1"
 
-# After `mise install`, install dependencies too, so setup is one command.
+[env]
+HK_QUIET = "1"
+
 [hooks]
 postinstall = { task = "install" }
 
