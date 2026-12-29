@@ -112,7 +112,7 @@ const reorder = Effect.gen(function* reorder() {
 })
 
 const addFirst = Effect.gen(function* addFirst() {
-  yield* callTool("hardcover_add_to_list", { bookId: SEQUEL_ID, listId: 3, position: FIRST_POSITION })
+  yield* callTool("hardcover_add_to_list", { bookId: SEQUEL_ID, listId: 3, position: FIRST_POSITION }).pipe(Effect.flatMap(succeeded))
   const [added] = yield* sent("insert_list_book")
   expect(added?.variables).toMatchObject({ object: { position: FIRST_POSITION } })
 })
