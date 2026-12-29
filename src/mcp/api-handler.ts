@@ -6,7 +6,7 @@
  */
 import { Array as Arr, Effect, Option, Predicate, Schema, pipe } from "effect"
 import { TOOL_POLICIES, toolAllowed } from "#src/mcp/server.ts"
-import { json, rpcError } from "#src/mcp/jsonrpc.ts"
+import { json, rpcError, toolError } from "#src/mcp/jsonrpc.ts"
 import type { Env } from "#src/env.ts"
 import type { ToolPolicy } from "#src/mcp/define.ts"
 import { insufficientScope } from "@cloudflare/workers-oauth-provider"
@@ -16,6 +16,7 @@ const FORBIDDEN = 403
 const TOO_MANY = 429
 const TOO_MANY_CODE = -32_000
 const RETRY_AFTER = "60"
+const TOO_MANY_MESSAGE = "Too many requests to this server from this Hardcover account. Wait a minute and try again."
 const FIRST_ALTERNATIVE = 1
 
 /** What `completeAuthorization()` stored with the grant (`GrantProps`). */
@@ -38,6 +39,11 @@ type ValidatedAuth = typeof Auth.Type
 
 /** A `tools/call` message, the only kind whose scopes are checked here. */
 const ToolCall = Schema.Struct({ method: Schema.Literal("tools/call"), params: Schema.Struct({ name: Schema.String }) })
+
+/** A body that is one tool call, with the id its answer needs. */
+const SingleToolCall = Schema.fromJsonString(
+  Schema.Struct({ id: Schema.Union([Schema.String, Schema.Finite]), method: Schema.Literal("tools/call") }),
+)
 
 /** A request body that is JSON. */
 const JsonBody = Schema.fromJsonString(Schema.Unknown)
@@ -98,27 +104,35 @@ const authOf = (ctx: ExecutionContext): Effect.Effect<ValidatedAuth> =>
     : Effect.die(new Error("OAuthProvider passed no token to the /mcp handler"))
 
 /**
- * The per-account rate limit's refusal, when the account is over it.
- * @param {Env} env The Worker bindings.
- * @param {number} hcUserId The Hardcover account.
- * @returns {Effect.Effect<Option.Option<Response>>} The refusal.
+ * The id of a body that is a single tool call.
+ * @param {string} body The POST body.
+ * @returns {Option.Option<string | number>} The request id.
  */
-const rateLimited = (env: Env, hcUserId: number): Effect.Effect<Option.Option<Response>> =>
-  Effect.map(
-    Effect.promise(() => env.MCP_RATE_LIMIT.limit({ key: String(hcUserId) })),
-    ({ success }) =>
-      success
-        ? Option.none()
-        : Option.some(
-            json({
-              body: rpcError({
-                code: TOO_MANY_CODE,
-                message: "Too many requests to this server from this Hardcover account. Wait a minute and try again.",
-              }),
-              headers: { "retry-after": RETRY_AFTER },
-              status: TOO_MANY,
-            }),
-          ),
+const toolCallId = (body: string): Option.Option<string | number> =>
+  pipe(
+    Schema.decodeOption(SingleToolCall)(body),
+    Option.map((call) => call.id),
+  )
+
+/**
+ * The refusal for an account over its rate limit. A tool call gets a tool error, which clients show to the model;
+ * whether it sees an HTTP error is up to the client. Anything else gets a 429.
+ * @param {Option.Option<string>} body The body, for a POST.
+ * @returns {Response} The refusal.
+ */
+const tooManyRequests = (body: Option.Option<string>): Response =>
+  pipe(
+    body,
+    Option.flatMap(toolCallId),
+    Option.match({
+      onNone: () =>
+        json({
+          body: rpcError({ code: TOO_MANY_CODE, message: TOO_MANY_MESSAGE }),
+          headers: { "retry-after": RETRY_AFTER },
+          status: TOO_MANY,
+        }),
+      onSome: (id) => json({ body: toolError({ id, message: TOO_MANY_MESSAGE }) }),
+    }),
   )
 
 /**
@@ -186,11 +200,11 @@ const authorizeAndForward = (request: Request, env: Env, ctx: ExecutionContext):
       const description = `Hardcover user @${props.username} is not allowed on this server.`
       return json({ body: { error: "access_denied", error_description: description }, status: FORBIDDEN })
     }
-    const refusal = yield* rateLimited(env, props.hcUserId)
-    if (Option.isSome(refusal)) {
-      return refusal.value
-    }
     const body = request.method === "POST" ? yield* Effect.asSome(Effect.promise(() => request.text())) : Option.none()
+    const { success: withinLimit } = yield* Effect.promise(() => env.MCP_RATE_LIMIT.limit({ key: String(props.hcUserId) }))
+    if (!withinLimit) {
+      return tooManyRequests(body)
+    }
     return yield* pipe(
       body,
       Option.flatMap((text) => stepUp(text, auth)),

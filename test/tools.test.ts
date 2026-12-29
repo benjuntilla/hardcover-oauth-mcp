@@ -124,6 +124,16 @@ const reorderWithoutAllowance = Effect.gen(function* reorderWithoutAllowance() {
   expect(changes).toHaveLength(NO_CALLS)
 })
 
+const requestsLeft = Effect.gen(function* requestsLeft() {
+  const result = yield* callTool("hardcover_me", {})
+  expect(result.structuredContent?.requestsLeftToday).toBe(5)
+})
+
+const requestsLeftUnknown = Effect.gen(function* requestsLeftUnknown() {
+  const result = yield* callTool("hardcover_me", {})
+  expect(result.structuredContent?.requestsLeftToday).toBeNull()
+})
+
 const finishedReadLast = Effect.gen(function* finishedReadLast() {
   const result = yield* callTool("hardcover_mark_finished", { bookId: 100, rating: 4.5 })
   const finished = { finishedAt: "2026-02-01", id: 5 }
@@ -203,6 +213,8 @@ describe("tools", () => {
 
   test.each(Rec.toEntries(SAMPLES))("%s", (name, args) => runtime.runPromise(callsCleanly(name, args)))
 
+  test("the profile says how many requests are left today", () => scarce.runPromise(requestsLeft))
+  test("the profile leaves the requests left open when Hardcover doesn't say", () => runtime.runPromise(requestsLeftUnknown))
   test("reorder changes nothing when the day's remaining requests can't finish it", () => scarce.runPromise(reorderWithoutAllowance))
 
   test.each(BEHAVIOURS)("%s", (_description, behaviour) => runtime.runPromise(behaviour))

@@ -12,10 +12,14 @@ const librarianRoles = Schema.String.pipe(Schema.Array, Schema.NullOr).annotate(
   description: "null when this connection may not read roles (read:me:roles not granted).",
 })
 
+const requestsLeftToday = Schema.NullOr(Schema.Int).annotate({
+  description: "Requests this account can still make to Hardcover today, over all its apps. null when Hardcover didn't say.",
+})
+
 const Me = hardcoverTool({
   description:
-    "Returns the connected Hardcover account: id, username, name, Supporter (paid) membership, librarian roles, and the " +
-    "scopes this connection was granted. Use the id as user_id in other queries.",
+    "Returns the connected Hardcover account: id, username, name, Supporter (paid) membership, librarian roles, the " +
+    "scopes this connection was granted, and how many Hardcover requests are left today. Use the id as user_id in other queries.",
   kind: "read",
   name: "hardcover_me",
   parameters: Tool.EmptyParams,
@@ -26,6 +30,7 @@ const Me = hardcoverTool({
     librarianRoles,
     membership: Schema.NullOr(Schema.String),
     name: Schema.NullOr(Schema.String),
+    requestsLeftToday,
     supporter: Schema.Boolean,
     username: Schema.String,
   }),
@@ -45,6 +50,7 @@ const profileHandlers = {
       librarianRoles: session.librarianRoles,
       membership: me.pro ? "Supporter" : Option.getOrNull(Option.none()),
       name: me.name,
+      requestsLeftToday: Option.getOrNull(Option.fromNullishOr(session.hardcover.client.rateLimit?.daily?.remaining)),
       supporter: me.pro,
       username: me.username ?? session.username,
     }
