@@ -232,7 +232,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
   update_notification_deliveries: () => ({ affectedRows: 1 }),
   update_reading_journal: () => ({ errors: JSON_NULL, id: 9, readingJournal: { id: 9 } }),
   update_user_book: (variables) => ({ error: JSON_NULL, id: 1, userBook: Struct.assign(entry, { hasReview: keepsReview(variables) }) }),
-  update_user_book_read: () => ({ error: JSON_NULL, id: 5, userBookRead: read }),
+  update_user_book_read: () => ({ error: JSON_NULL, id: 5, userBookRead: Struct.assign(read, { finished_at: "2026-02-01" }) }),
   user_book_reads_by_pk: () => Struct.assign(read, { userBook: { bookId: DUNE_ID, id: 1, user_id: ME } }),
   user_books: libraryEntries,
   user_books_aggregate: () => ({ aggregate: { count: 1 } }),

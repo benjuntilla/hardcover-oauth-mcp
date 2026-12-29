@@ -270,7 +270,14 @@ const markFinished = Effect.fn(function* finishBook(params: typeof MarkFinished.
   const read = Option.isSome(open)
     ? yield* call((hardcover) => hardcover.client.reads.update(open.value.id, { finishedAt }))
     : yield* call((hardcover) => hardcover.client.reads.add(entry.id, { finishedAt }))
-  return { entry: rated, read }
+  // The entry was read before this read changed. Its reads are newest first.
+  const userBookReads = Option.isSome(open)
+    ? pipe(
+        rated.userBookReads,
+        Arr.map((other) => (other.id === read.id ? read : other)),
+      )
+    : Arr.prepend(rated.userBookReads, read)
+  return { entry: Struct.assign(rated, { userBookReads }), read }
 })
 
 const addRead = Effect.fn(function* addReadingSession(params: typeof AddRead.parametersSchema.Type) {

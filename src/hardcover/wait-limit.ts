@@ -215,7 +215,13 @@ const waitLimited = ({
 }: LimitedTransport): { readonly sleep: (ms: number) => Promise<void>; readonly transport: Transport } => {
   const refusal = new Refusal(cooldown)
   return {
-    sleep: (ms) => Effect.runPromise(pause({ ms, window: "burst" })),
+    // The SDK knows only its own client's limits. The account's block comes first, since it can last much longer.
+    sleep: (ms) =>
+      refusal.clear().pipe(
+        Effect.timed,
+        Effect.flatMap(([waited]) => pause({ ms: Math.max(ms - Duration.toMillis(waited), NO_WAIT), window: "burst" })),
+        Effect.runPromise,
+      ),
     transport: {
       // The request itself stays outside Effect: the SDK recognizes its transport's own failures.
       send: (request) => {
