@@ -2,7 +2,7 @@
  * One MCP request, in either the 2026-07-28 or the 2025 session style, plus
  * the JSON-RPC message from a JSON or single-event SSE response.
  */
-import { Array as Arr, Effect, Option, Schema, String as Str, Struct, pipe } from "effect"
+import { Array as Arr, Effect, Option, Predicate, Schema, String as Str, Struct, pipe } from "effect"
 import type { HttpBody, HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { jsonBody, send, sendBodiless, textOf } from "#test/client-http.ts"
 
@@ -48,19 +48,23 @@ const mcpHeaders = (options: Readonly<{ method: string; name: Option.Option<stri
  * @param {object} request The server, token, JSON-RPC method, and params.
  * @param {string} request.base The server origin.
  * @param {string} request.method The JSON-RPC method.
- * @param {Readonly<Record<string, unknown>>} request.params The JSON-RPC params; `_meta` is added.
+ * @param {Schema.JsonObject} request.params The JSON-RPC params; `_meta` is added.
  * @param {string} request.token The MCP access token.
  * @returns {McpResult} The response.
  */
 const mcp = (request: {
   readonly base: string
   readonly method: string
-  readonly params?: Readonly<Record<string, unknown>> | undefined
+  readonly params?: Schema.JsonObject | undefined
   readonly token: string
 }): McpResult =>
   Effect.gen(function* callMcp() {
     const params = request.params ?? {}
-    const name = request.method === TOOL_CALL ? Option.some(String(params.name)) : Option.none()
+    const name = pipe(
+      Option.fromNullishOr(params.name),
+      Option.filter(Predicate.isString),
+      Option.filter(() => request.method === TOOL_CALL),
+    )
     const body = yield* jsonBody({ id: REQUEST_ID, jsonrpc: "2.0", method: request.method, params: Struct.assign(params, { _meta: META }) })
     return yield* send({
       body,
@@ -119,7 +123,10 @@ const rpcMessage = (
   Effect.gen(function* readMessage() {
     const text = yield* textOf(response)
     const data = pipe(text, Str.startsWith(JSON_START)) ? Option.some(text) : dataLine(text)
-    return yield* Schema.decodeEffect(JsonText)(Option.getOrElse(data, () => NO_MESSAGE))
+    return yield* data.pipe(
+      Option.getOrElse(() => NO_MESSAGE),
+      Schema.decodeEffect(JsonText),
+    )
   })
 
 /**

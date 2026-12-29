@@ -1,6 +1,6 @@
 /** The icon as SVG on a 512-unit square, at three levels of detail. */
 import type { Annotations, Dimensioning } from "#root/scripts/brand/annotations.ts"
-import { Array as Arr, Option, pipe } from "effect"
+import { Array as Arr, Number as Num, Option, pipe } from "effect"
 import { CENTER_LINES, HATCH_LINES, HATCH_OUTLINE, SPARKLE_CUTOUTS } from "#root/scripts/brand/cover.ts"
 import type { Point, Polyline } from "#root/scripts/brand/book.ts"
 import type { Lettering } from "#root/scripts/brand/lettering.ts"
@@ -68,8 +68,11 @@ const CENTER_DASH = { dash: 14, dot: 2.5, gap: 3.5 } as const
 const GRID_DIVISIONS = 16
 
 const extent = (values: ReadonlyArray<number>): { readonly middle: number; readonly size: number } => {
-  const min = Math.min(...values)
-  const max = Math.max(...values)
+  if (!Arr.isReadonlyArrayNonEmpty(values)) {
+    return { middle: 0, size: 0 }
+  }
+  const min = Arr.min(values, Num.Order)
+  const max = Arr.max(values, Num.Order)
   return { middle: (min + max) * HALF, size: max - min }
 }
 
@@ -157,11 +160,12 @@ const drawing = (options: { readonly lettering: Lettering; readonly level: Level
     marks,
     Option.map((style) => ({ annotations: dimensions({ lettering: options.lettering, style }), marks: style })),
   )
-  const frame = fit(
-    Option.match(detail, {
+  const frame = detail.pipe(
+    Option.match({
       onNone: () => outline,
       onSome: ({ annotations }) => [...outline, ...annotations.thin, ...annotations.text],
     }),
+    fit,
   )
   const details = Option.match(detail, {
     onNone: () => "",

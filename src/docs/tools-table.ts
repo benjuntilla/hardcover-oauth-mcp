@@ -50,15 +50,14 @@ const extraNeeds = (policy: ToolPolicy): ReadonlyArray<string> =>
 const needCells = (policy: ToolPolicy): ReadonlyArray<string> =>
   pipe(policy.requires, Arr.map(requirementLabel), Arr.appendAll(extraNeeds(policy)))
 
-const annotationTitle = (annotations: Context.Context<never>): unknown => Context.getOption(annotations, Tool.Title)
+const annotationTitle = (annotations: Context.Context<never>): Option.Option<string> => annotations.pipe(Context.getOption(Tool.Title))
 
 const titled = (name: unknown, annotations: Context.Context<never>): string => {
   const fallback = Predicate.isString(name) ? name : ""
-  const found: unknown = annotationTitle(annotations)
-  if (!Option.isOption(found)) {
-    return fallback
-  }
-  const title = Option.isSome(found) && Predicate.isString(found.value) ? found.value : fallback
+  const title = annotations.pipe(
+    annotationTitle,
+    Option.getOrElse(() => fallback),
+  )
   return pipe(title, Str.replace(TITLE_SUFFIX, ""))
 }
 

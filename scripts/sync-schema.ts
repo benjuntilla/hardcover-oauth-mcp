@@ -34,10 +34,10 @@ const base = `https://raw.githubusercontent.com/${DOCS_REPOSITORY}/${ref}`
 
 const CapabilityScope = Schema.Struct({
   action: Schema.NullOr(Schema.String),
-  arguments: Schema.optionalKey(Schema.Array(Schema.String)),
-  columns: Schema.optionalKey(Schema.Array(Schema.String)),
+  arguments: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  columns: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   description: Schema.String,
-  implies: Schema.optionalKey(Schema.Array(Schema.String)),
+  implies: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   scope: Schema.String,
 })
 
@@ -160,8 +160,8 @@ const syncSchema = Effect.gen(function* syncSchema() {
   yield* writeOutputs(sdl, index)
 })
 
-const MainLayer = Layer.provideMerge(Layer.effectDiscard(syncSchema), FetchHttpClient.layer)
+const MainLayer = syncSchema.pipe(Layer.effectDiscard, Layer.provideMerge(FetchHttpClient.layer))
 
 if (import.meta.main) {
-  Effect.runFork(Layer.launch(MainLayer))
+  MainLayer.pipe(Layer.launch, Effect.runFork)
 }

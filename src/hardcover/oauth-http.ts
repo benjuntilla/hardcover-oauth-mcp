@@ -2,7 +2,7 @@
  * Hardcover's OAuth HTTP calls: RFC 8414 discovery, the form POST to its
  * endpoints, and the token response. Every request gives up after ten seconds.
  */
-import { Array as Arr, Clock, Effect, Exit, Option, Predicate, Schema, pipe } from "effect"
+import { Array as Arr, Clock, Effect, Exit, Option, Predicate, Schema, String as Str, pipe } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Base64 } from "effect/encoding"
 import type { HardcoverEndpoints } from "#src/env.ts"
@@ -62,7 +62,10 @@ const isOk = (status: number): boolean => status >= HTTP_OK && status < HTTP_RED
  * @param {unknown} error The client's failure.
  * @returns {unknown} The underlying error.
  */
-const thrown = (error: unknown): unknown => (Predicate.hasProperty(error, "cause") ? error.cause : error)
+const thrown = (error: unknown): Error => {
+  const cause = Predicate.hasProperty(error, "cause") ? error.cause : error
+  return cause instanceof Error ? cause : new Error("network error", { cause })
+}
 
 /**
  * Fetches and checks the discovery document. A network failure or a body that isn't JSON is a defect, as it always was.
@@ -170,17 +173,15 @@ const postForm = (input: {
       }),
       HttpClientRequest.bodyUrlParams(input.form),
     )
-    const response = yield* client.execute(request).pipe(
-      Effect.mapError((error) => {
-        const cause = thrown(error)
-        return HardcoverOAuthError.make({
-          code: "temporarily_unavailable",
-          description: cause instanceof Error ? cause.message : "network error",
-          status: NETWORK_STATUS,
-        })
-      }),
-    )
-    const fields = answerFields(yield* response.json.pipe(Effect.orElseSucceed(() => ({}))))
+    const response = yield* client
+      .execute(request)
+      .pipe(
+        Effect.mapError((error) =>
+          HardcoverOAuthError.make({ code: "temporarily_unavailable", description: thrown(error).message, status: NETWORK_STATUS }),
+        ),
+      )
+    const value = yield* response.json.pipe(Effect.orElseSucceed(() => ({})))
+    const fields = answerFields(value)
     if (isOk(response.status)) {
       return fields
     }
@@ -223,7 +224,7 @@ const toTokenSet = (body: FormFields): Effect.Effect<TokenSet, HardcoverOAuthErr
         Option.liftPredicate(scope, Predicate.isString),
         Option.map((granted) =>
           pipe(
-            granted.split(" "),
+            Str.split(granted, " "),
             Arr.filter((part) => part !== ""),
           ),
         ),

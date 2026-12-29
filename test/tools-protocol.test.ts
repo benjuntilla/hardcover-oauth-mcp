@@ -148,10 +148,12 @@ const servesIcons = Effect.gen(function* servesIcons() {
   const message = yield* messageText(init).pipe(Effect.flatMap(Schema.decodeEffect(IconsMessage)))
   const served = yield* pipe(
     message.result.serverInfo.icons,
-    Effect.forEach((icon) =>
-      Effect.promise(() => Bun.file(`${SITE_PUBLIC}${new URL(icon.src).pathname}`).exists()).pipe(
-        Effect.map((exists) => ({ exists, src: icon.src })),
-      ),
+    Effect.forEach(
+      (icon) =>
+        Effect.promise(() => Bun.file(`${SITE_PUBLIC}${new URL(icon.src).pathname}`).exists()).pipe(
+          Effect.map((exists) => ({ exists, src: icon.src })),
+        ),
+      { concurrency: 1 },
     ),
   )
   expect(served).toEqual([

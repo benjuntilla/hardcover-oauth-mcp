@@ -1,6 +1,6 @@
 /** Reading journal entries, through the SDK's journal resource. */
-import { Array as Arr, DateTime, Effect, Option, Predicate, Schema, pipe } from "effect"
-import { DateString, Id, JOURNAL_EVENT, Json, JsonList, Limit, Offset, Privacy, call, privacySetting } from "./common.ts"
+import { Array as Arr, Effect, Option, Predicate, Schema, pipe } from "effect"
+import { DateString, Id, JOURNAL_EVENT, Json, JsonList, Limit, Offset, Privacy, call, privacySetting, today } from "./common.ts"
 import { defined, isBlank } from "./sdk-fields.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
 import type { JournalEvent } from "@hardcover/sdk"
@@ -23,7 +23,7 @@ const OptionalKind = Schema.optionalKey(JournalEntryKind)
 const OptionalDate = Schema.optionalKey(DateString("Entry date"))
 const OptionalEdition = Schema.optionalKey(Id("Edition."))
 const OptionalPrivacy = Schema.optionalKey(Privacy)
-const OptionalTags = Schema.optionalKey(Schema.Array(Tag))
+const OptionalTags = Tag.pipe(Schema.Array, Schema.optionalKey)
 const OptionalText = Schema.optionalKey(Schema.NonEmptyString)
 const OptionalBook = Schema.optionalKey(Id("Book id."))
 
@@ -103,7 +103,7 @@ const journalTags = (tags: ReadonlyArray<typeof Tag.Type> | undefined): Option.O
 
 const journalHandlers = {
   hardcover_add_journal_entry: Effect.fn(function* addJournalEntry(params: typeof AddJournalEntry.parametersSchema.Type) {
-    const date = params.date ?? DateTime.formatIsoDateUtc(yield* DateTime.now)
+    const date = params.date ?? (yield* today)
     const tags = Option.getOrUndefined(journalTags(params.tags))
     const entry = yield* call((hardcover) =>
       hardcover.client.journal.add(

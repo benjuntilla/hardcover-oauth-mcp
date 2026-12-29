@@ -30,7 +30,8 @@ const withoutWrites = (scopes: ReadonlyArray<string>): ReadonlyArray<string> =>
 const stepUp = Effect.gen(function* requireStepUp() {
   const limited = yield* approved({ base: BASE, pick: withoutWrites })
   const list = yield* mcp({ base: BASE, method: "tools/list", token: limited.tokens.access_token })
-  expect(yield* toolNames(list)).not.toContain("hardcover_mutate")
+  const names = yield* toolNames(list)
+  expect(names).not.toContain("hardcover_mutate")
   const call = yield* mcp({
     base: BASE,
     method: "tools/call",
@@ -78,7 +79,7 @@ const accountLimit = Effect.gen(function* limitAccount() {
   const session = yield* currentSession
   const request = mcp({ base: BASE, method: "tools/list", token: session.tokens.access_token })
   const last = yield* request.pipe(Effect.tap(discardBody), Effect.repeat(untilLimited(MCP_ATTEMPTS)))
-  expect(Option.getOrUndefined(retryAfterOf(last))).toBe(RETRY_AFTER)
+  expect(last.pipe(retryAfterOf, Option.getOrUndefined)).toBe(RETRY_AFTER)
   expect((yield* request.pipe(Effect.repeat(refusedAgain))).status).toBe(RATE_LIMITED)
 })
 
@@ -86,7 +87,7 @@ const registrationLimit = Effect.gen(function* limitRegistration() {
   const body = yield* jsonBody({ client_name: "Flood", redirect_uris: ["http://127.0.0.1:9/cb"], token_endpoint_auth_method: "none" })
   const request = post({ body, headers: { "content-type": "application/json" }, url: `${BASE}/register` })
   const last = yield* request.pipe(Effect.repeat(untilLimited(REGISTER_ATTEMPTS)))
-  expect(Option.getOrUndefined(retryAfterOf(last))).toBe(RETRY_AFTER)
+  expect(last.pipe(retryAfterOf, Option.getOrUndefined)).toBe(RETRY_AFTER)
   expect((yield* request.pipe(Effect.repeat(refusedAgain))).status).toBe(RATE_LIMITED)
 })
 

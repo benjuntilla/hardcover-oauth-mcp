@@ -24,7 +24,7 @@ const Stored = Schema.OptionFromUndefinedOr(StoredRecord)
 
 /** The Durable Object storage calls a connection makes. */
 interface Storage {
-  readonly get: (key: string) => Promise<unknown>
+  readonly get: (key: string) => Promise<typeof Stored.Encoded>
   readonly put: (key: string, value: ConnectionState) => Promise<void>
   readonly setAlarm: (scheduledTime: number) => Promise<void>
   readonly deleteAlarm: () => Promise<void>

@@ -1,5 +1,5 @@
 /** Small HTTP and JSON-RPC helpers for the `/mcp` wrapper in front of Effect's server. */
-import { Option } from "effect"
+import { Option, String as Str } from "effect"
 
 const JSON_RPC_VERSION = "2.0"
 const OK_STATUS = 200
@@ -54,7 +54,7 @@ const json = (options: {
 const reauthorize = (options: { readonly request: Request; readonly description: string }): Response => {
   const url = new URL(options.request.url)
   const metadata = `${url.origin}/.well-known/oauth-protected-resource${url.pathname}`
-  const quoted = options.description.replaceAll('"', "'")
+  const quoted = Str.replaceAll('"', "'")(options.description)
   return json({
     body: { error: "invalid_token", error_description: options.description },
     headers: { "www-authenticate": `Bearer error="invalid_token", error_description="${quoted}", resource_metadata="${metadata}"` },

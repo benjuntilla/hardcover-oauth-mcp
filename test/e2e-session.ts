@@ -9,10 +9,11 @@ import { ClientError } from "#test/client-walk.ts"
 /** The authorized session, once the authorization case has run. */
 class Session extends Context.Service<Session, Ref.Ref<Option.Option<Authorized>>>()("hardcover-oauth-mcp/test/e2e-session/Session") {}
 
-const sessionLayer = Layer.effect(Session, Ref.make(Option.none<Authorized>()))
+const sessionLayer = Option.none<Authorized>().pipe(Ref.make, Layer.effect(Session))
 
 const currentSession: Effect.Effect<Authorized, ClientError, Session> = Effect.gen(function* readSession() {
-  const stored = yield* Ref.get(yield* Session)
+  const Session_1 = yield* Session
+  const stored = yield* Ref.get(Session_1)
   if (Option.isNone(stored)) {
     return yield* ClientError.make({ message: "no session: the authorization test did not finish" })
   }
@@ -21,7 +22,8 @@ const currentSession: Effect.Effect<Authorized, ClientError, Session> = Effect.g
 
 const remember = (session: Authorized): Effect.Effect<void, never, Session> =>
   Effect.gen(function* rememberSession() {
-    yield* Ref.set(yield* Session, Option.some(session))
+    const Session_1 = yield* Session
+    yield* Ref.set(Session_1, Option.some(session))
   })
 
 /**

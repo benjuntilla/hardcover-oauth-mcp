@@ -46,7 +46,7 @@ const META = {
 } as const
 
 const PolicyMeta = Schema.Struct({
-  [META.anyOf]: Schema.optionalKey(Schema.Array(Schema.String)),
+  [META.anyOf]: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   [META.kind]: ToolKinds,
   [META.requires]: Schema.Array(RequirementName),
   [META.scopeRequires]: Schema.optionalKey(Schema.Record(Schema.String, RequirementName)),
@@ -107,7 +107,10 @@ const scopeRequirements = (scopes: ReadonlyArray<string>): Option.Option<Readonl
     ALL_SCOPES,
     Arr.flatMap((info) =>
       Arr.contains(scopes, info.scope)
-        ? Option.toArray(Option.map(Option.fromNullishOr(info.requires), (need) => [info.scope, need] as const))
+        ? Option.fromNullishOr(info.requires).pipe(
+            Option.map((need) => [info.scope, need] as const),
+            Option.toArray,
+          )
         : [],
     ),
   )
@@ -149,8 +152,8 @@ const describedNeeds = (description: string, requires: ReadonlyArray<Requirement
  * @param {ToolPolicy} policy The tool's policy.
  * @returns {Record<string, unknown>} The `_meta` entries, without absent ones.
  */
-const policyMeta = (policy: ToolPolicy): Readonly<Record<string, unknown>> => {
-  const entries: Readonly<Record<string, Option.Option<unknown>>> = {
+const policyMeta = (policy: ToolPolicy): Schema.JsonObject => {
+  const entries: Readonly<Record<string, Option.Option<Schema.Json>>> = {
     [META.anyOf]: policy.anyOf,
     [META.kind]: Option.some(policy.kind),
     [META.requires]: Option.some(policy.requires),

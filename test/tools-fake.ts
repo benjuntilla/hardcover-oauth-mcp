@@ -3,7 +3,8 @@
  * variables against Hardcover's published schema, records it, then answers
  * every root field with its fixture.
  */
-import { Array as Arr, Effect, Option, Predicate, Record as Rec, Ref, pipe } from "effect"
+import { Array as Arr, Effect, Option, Predicate, Record as Rec, Ref, String as Str, pipe } from "effect"
+import type { Schema } from "effect"
 import type { DocumentNode, FieldNode, GraphQLSchema, OperationDefinitionNode } from "graphql"
 import { Kind, buildSchema, getVariableValues, parse, validate } from "graphql"
 import type { ExecuteGraphQL } from "#src/hardcover/client.ts"
@@ -13,7 +14,7 @@ import { fixture } from "#test/tools-fixtures.ts"
 
 interface GraphQLCall {
   readonly query: string
-  readonly variables: Readonly<Record<string, unknown>>
+  readonly variables: Schema.JsonObject
 }
 
 interface FakeHardcover {
@@ -94,25 +95,25 @@ const problemsWith = (check: Check): ReadonlyArray<string> => {
   )
 }
 
-const SNAKE_BOUNDARY = /_(?<letter>[a-z])/gv
+const isJsonArray = (value: Schema.Json): value is Schema.JsonArray => Arr.isArray(value)
 
-const camel = (name: string): string => name.replaceAll(SNAKE_BOUNDARY, (_match, letter: string) => letter.toUpperCase())
+const isJsonObject = (value: Schema.Json): value is Schema.JsonObject => Predicate.isObject(value)
 
 /**
  * A value with snake_case object keys also present in camelCase.
- * @param {unknown} value The fixture value.
- * @returns {unknown} The same value, with camelCase copies of object keys.
+ * @param {Schema.Json} value The fixture value.
+ * @returns {Schema.Json} The same value, with camelCase copies of object keys.
  */
-const withCamel = (value: unknown): unknown => {
-  if (Arr.isArray(value)) {
+const withCamel = (value: Schema.Json): Schema.Json => {
+  if (isJsonArray(value)) {
     return pipe(value, Arr.map(withCamel))
   }
-  if (Predicate.isObject(value)) {
+  if (isJsonObject(value)) {
     return pipe(
       Rec.toEntries(value),
       Arr.flatMap(([key, item]) => {
         const next = withCamel(item)
-        return key === camel(key) ? [[key, next] as const] : [[key, next] as const, [camel(key), next] as const]
+        return key === Str.snakeToCamel(key) ? [[key, next] as const] : [[key, next] as const, [Str.snakeToCamel(key), next] as const]
       }),
       Rec.fromEntries,
     )
@@ -120,7 +121,7 @@ const withCamel = (value: unknown): unknown => {
   return value
 }
 
-const answer = (operation: OperationDefinitionNode, variables: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+const answer = (operation: OperationDefinitionNode, variables: Schema.JsonObject): Schema.JsonObject =>
   pipe(
     operation.selectionSet.selections,
     Arr.filter(isField),
@@ -128,7 +129,7 @@ const answer = (operation: OperationDefinitionNode, variables: Readonly<Record<s
       const name = field.name.value
       const value = withCamel(fixture({ field: name, variables }))
       const key = field.alias?.value ?? name
-      return [[key, value] as const, [camel(key), value] as const]
+      return [[key, value] as const, [Str.snakeToCamel(key), value] as const]
     }),
     Rec.fromEntries,
   )

@@ -2,7 +2,7 @@
  * Unit tests: the query guard, the GraphQL executor against a scripted
  * endpoint, scope handling, the user allowlist, and the README tool table.
  */
-import { Array as Arr, Effect, Exit, Option, Schema, pipe } from "effect"
+import { Array as Arr, Effect, Exit, Option, Schema, String as Str, pipe } from "effect"
 import { MAX_BODY_BYTES, withBoundedBody } from "#src/request-body.ts"
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
 import { inspect, missingScopes } from "#src/hardcover/guard.ts"
@@ -62,7 +62,8 @@ describe("guard", () => {
   test("rejects disabled operators in the document and in variables", () =>
     Effect.runPromise(
       Effect.gen(function* disabledOperators() {
-        expect(yield* rejected('{ books(where: {title: {_ilike: "%x%"}}) { id } }')).toContain("_ilike")
+        const inDocument = yield* rejected('{ books(where: {title: {_ilike: "%x%"}}) { id } }')
+        expect(inDocument).toContain("_ilike")
         const variables = { where: { title: { _regex: "x" } } }
         const inVariables = yield* rejected("query($where: books_bool_exp) { books(where: $where) { id } }", { expect: "query", variables })
         expect(inVariables).toContain("_regex")
@@ -74,7 +75,8 @@ describe("guard", () => {
       Effect.gen(function* topLevelFields() {
         const fields = Arr.makeBy(TOO_MANY_FIELDS, (index) => `b${index}: books_by_pk(id: ${index + FIRST_ID}) { id }`)
         const document = `{ ${pipe(fields, Arr.join(" "))} }`
-        expect(yield* rejected(document)).toContain("11 top-level fields")
+        const tooMany = yield* rejected(document)
+        expect(tooMany).toContain("11 top-level fields")
         const fragment = yield* accepted("query { ...F } fragment F on query_root { me { id } books_by_pk(id: 1) { id } }")
         expect(fragment.rootFields).toEqual(["me", "books_by_pk"])
       }),
@@ -83,8 +85,10 @@ describe("guard", () => {
   test("checks the operation kind and that root fields exist for tokens", () =>
     Effect.runPromise(
       Effect.gen(function* operationKind() {
-        expect(yield* rejected("mutation { delete_goal(id: 1) { id } }")).toContain("hardcover_mutate")
-        expect(yield* rejected("mutation { update_user(user: {}) { id } }", MUTATION)).toContain("not a mutation available")
+        const asMutation = yield* rejected("mutation { delete_goal(id: 1) { id } }")
+        expect(asMutation).toContain("hardcover_mutate")
+        const unavailable = yield* rejected("mutation { update_user(user: {}) { id } }", MUTATION)
+        expect(unavailable).toContain("not a mutation available")
       }),
     ))
 
@@ -244,7 +248,7 @@ const atCap = Effect.gen(function* atCap() {
     expect(bounded.value.method).toBe("POST")
     expect(bounded.value.headers.get("authorization")).toBe("Bearer token")
     const text = yield* Effect.promise(() => bounded.value.text())
-    expect(text).toBe("a".repeat(MAX_BODY_BYTES))
+    expect(text).toBe(Str.repeat(MAX_BODY_BYTES)("a"))
   }
 })
 

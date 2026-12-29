@@ -43,8 +43,8 @@ description = "Unit and integration tests (no network, no Cloudflare account)"
 run = "bun test"
 
 [tasks.lint]
-description = "Lint with oxlint: type-aware TypeScript rules (tsgolint) and every Effect rule (@effect/tsgo)"
-run = "bun oxlint"
+description = "Lint with oxlint: Cloudflare's preset with its type-aware rules, and Effect's presets"
+run = "bun effect-tsgo oxlint"
 
 [tasks.fmt]
 description = "Format with oxfmt"
@@ -66,7 +66,7 @@ run = "bun oxfmt --check"
 
 [tasks.fix]
 description = "Format, then apply oxlint's safe fixes"
-run = ["bun oxfmt", "bun oxlint --fix", "bun oxfmt"]
+run = ["bun oxfmt", "bun effect-tsgo oxlint --fix", "bun oxfmt"]
 
 [tasks.knip]
 description = "Find unused files, exports, and dependencies with knip (run under Bun; Node's oxc-parser buffer allocation fails in small sandboxes)"

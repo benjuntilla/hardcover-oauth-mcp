@@ -53,7 +53,7 @@ const pageTitle = (page: SitePage): string => (page.route === HOME ? SITE_NAME :
  * @returns {string | undefined} The slug.
  */
 const pageSlug = (page: SitePage): string | undefined =>
-  pipe(page.route.replace(LEADING_SLASH, ""), Option.liftPredicate(Str.isNonEmpty), Option.getOrUndefined)
+  pipe(page.route, Str.replace(LEADING_SLASH, ""), Option.liftPredicate(Str.isNonEmpty), Option.getOrUndefined)
 
 /**
  * Application module, not a public API.

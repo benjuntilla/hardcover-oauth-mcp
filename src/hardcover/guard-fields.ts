@@ -1,5 +1,5 @@
 /** Root-field and argument-key collection for the GraphQL guard. */
-import { Array as Arr, Predicate, Record as Rec, pipe } from "effect"
+import { Array as Arr, Predicate, Record as Rec, String as Str, pipe } from "effect"
 import type { DocumentNode, FragmentDefinitionNode, SelectionNode, SelectionSetNode } from "graphql"
 import { Kind, visit } from "graphql"
 
@@ -68,7 +68,7 @@ interface FieldWalk {
 const publicRootFields = (input: FieldWalk): ReadonlyArray<string> =>
   pipe(
     rootFieldsOf(input.operation.selectionSet, input.fragments),
-    Arr.filter((name) => !name.startsWith("__")),
+    Arr.filter((name) => !Str.startsWith("__")(name)),
   )
 
 interface CollectedNames {

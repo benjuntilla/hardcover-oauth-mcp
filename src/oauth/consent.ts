@@ -115,7 +115,8 @@ const approve = (
 const submitConsent = (options: AuthorizeRequest): Effect.Effect<Response, HardcoverOAuthError, Crypto.Crypto | HttpClient.HttpClient> =>
   Effect.gen(function* answerConsent() {
     const { env, req } = options
-    const form = new URLSearchParams(yield* Effect.promise(() => req.text()))
+    const value = yield* Effect.promise(() => req.text())
+    const form = new URLSearchParams(value)
     const handle = Option.getOrElse(Option.fromNullishOr(form.get("handle")), () => "")
     if (form.get("decision") === "approve") {
       return yield* approve(options, handle, form)

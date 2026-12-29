@@ -66,7 +66,7 @@ const decodeFonts = (
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "brand-fonts-" })
     return yield* pipe(
       specifiers,
-      Effect.forEach((specifier) => decodeFont(directory, specifier)),
+      Effect.forEach((specifier) => decodeFont(directory, specifier), { concurrency: 1 }),
     )
   })
 
@@ -75,13 +75,14 @@ const draw = Effect.gen(function* draw() {
   const path = yield* Path.Path
   const root = yield* path.fromFileUrl(new URL("..", import.meta.url))
   const hersheySans = yield* path.fromFileUrl(new URL(import.meta.resolve(HERSHEY_SANS)))
-  const lettering = makeLettering(yield* fs.readFileString(hersheySans))
+  const fontSvg = yield* fs.readFileString(hersheySans)
+  const lettering = makeLettering(fontSvg)
   const fontFiles = yield* decodeFonts(FONT_FILES)
   const social = { bytes: png({ fontFiles, svg: socialPreview(lettering), width: SOCIAL_WIDTH }), file: ".github/social-preview.png" }
   const outputs = Arr.append(icons(lettering), social)
   yield* pipe(
     outputs,
-    Effect.forEach(({ bytes, file }) => fs.writeFile(path.join(root, file), bytes)),
+    Effect.forEach(({ bytes, file }) => fs.writeFile(path.join(root, file), bytes), { concurrency: 1 }),
   )
   yield* Effect.logInfo(
     `Drew ${pipe(

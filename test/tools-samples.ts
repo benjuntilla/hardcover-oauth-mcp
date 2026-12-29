@@ -1,4 +1,5 @@
 /** Representative arguments for every tool, called once each against the fake client. */
+import type { Schema } from "effect"
 import { JSON_NULL } from "#test/tools-fixtures.ts"
 
 const DUNE_ID = 100
@@ -7,7 +8,7 @@ const NOTIFICATION_ID = 11
 const PIN_ID = 1
 const IMPORT_RESULT_ID = 1
 
-const SAMPLES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+const SAMPLES: Readonly<Record<string, Schema.JsonObject>> = {
   hardcover_add_journal_entry: { bookId: 100, kind: "quote", tags: [{ category: "Tag", tag: "fear" }], text: "Fear is the mind-killer." },
   hardcover_add_read: { bookId: 100, finishedAt: "2025-02-01", startedAt: "2025-01-01" },
   hardcover_add_to_list: { bookId: 100, listId: 3 },

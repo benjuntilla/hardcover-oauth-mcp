@@ -22,7 +22,7 @@ const FIRST_ALTERNATIVE = 1
 const Props = Schema.Struct({
   connectionId: Schema.String,
   hcUserId: Schema.Finite,
-  librarianRoles: Schema.NullOr(Schema.Array(Schema.String)),
+  librarianRoles: Schema.String.pipe(Schema.Array, Schema.NullOr),
   supporter: Schema.Boolean,
   username: Schema.String,
 })
@@ -190,7 +190,7 @@ const authorizeAndForward = (request: Request, env: Env, ctx: ExecutionContext):
     if (Option.isSome(refusal)) {
       return refusal.value
     }
-    const body = request.method === "POST" ? Option.some(yield* Effect.promise(() => request.text())) : Option.none()
+    const body = request.method === "POST" ? yield* Effect.asSome(Effect.promise(() => request.text())) : Option.none()
     return yield* pipe(
       body,
       Option.flatMap((text) => stepUp(text, auth)),

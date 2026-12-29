@@ -1,5 +1,5 @@
 /** Typed access to `src/generated/hardcover-api.json` (regenerate with `mise run schema:sync`). */
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, String as Str, pipe } from "effect"
 import index from "#root/src/generated/hardcover-api.json" with { type: "json" }
 
 interface OperationInfo {
@@ -43,10 +43,10 @@ const OperationInfoSchema = Schema.Struct({
 
 const TypeInfoSchema = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
-  fields: Schema.optionalKey(Schema.Array(Schema.String)),
+  fields: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   kind: Schema.Literals(["object", "input", "enum", "union", "scalar"]),
-  types: Schema.optionalKey(Schema.Array(Schema.String)),
-  values: Schema.optionalKey(Schema.Array(Schema.String)),
+  types: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  values: Schema.String.pipe(Schema.Array, Schema.optionalKey),
 })
 
 const ScopeEntrySchema = Schema.Struct({
@@ -99,6 +99,7 @@ const NON_NULL = "!"
  * @param {string} type A GraphQL type reference, possibly wrapped in list and non-null markers.
  * @returns {string} The named type with wrappers removed.
  */
-const namedType = (type: string): string => type.replaceAll(LIST_OPEN, "").replaceAll(LIST_CLOSE, "").replaceAll(NON_NULL, "")
+const namedType = (type: string): string =>
+  pipe(type, Str.replaceAll(LIST_OPEN, ""), Str.replaceAll(LIST_CLOSE, ""), Str.replaceAll(NON_NULL, ""))
 
 export { GATED_ARGUMENTS, GATED_COLUMNS, OPERATIONS, SCHEMA_SOURCE, TYPES, namedType }

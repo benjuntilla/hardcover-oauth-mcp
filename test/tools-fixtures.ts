@@ -1,7 +1,7 @@
 /** Plausible Hardcover data per root field for the fake client; anything else gets a generic success payload. */
 import { Array as Arr, Option, Record as Rec, Schema, Struct, pipe } from "effect"
 
-type Fixture = (variables: Readonly<Record<string, unknown>>) => unknown
+type Fixture = (variables: Schema.JsonObject) => Schema.Json
 
 /** Hardcover's JSON `null`, which the fixtures answer with where Hardcover does. */
 const JSON_NULL = Option.getOrNull(Option.none())
@@ -40,14 +40,14 @@ const SlateDocument = Schema.Struct({ children: Schema.Array(Schema.Unknown) })
 const Slate = Schema.Struct({ document: SlateDocument })
 const ReviewSlate = Schema.Struct({ object: Schema.Struct({ review_slate: Slate }) })
 
-const GoalObject = Schema.Struct({ object: Schema.Record(Schema.String, Schema.Unknown) })
+const GoalObject = Schema.Struct({ object: Schema.JsonObject })
 
 /**
  * Like Hardcover: nulls are ignored, so the entry keeps its review until an empty review_slate is sent.
- * @param {Readonly<Record<string, unknown>>} variables The `update_user_book` variables.
+ * @param {Schema.JsonObject} variables The `update_user_book` variables.
  * @returns {boolean} Whether the entry still has a review.
  */
-const keepsReview = (variables: Readonly<Record<string, unknown>>): boolean =>
+const keepsReview = (variables: Schema.JsonObject): boolean =>
   pipe(
     Schema.decodeUnknownOption(ReviewSlate)(variables),
     Option.match({ onNone: () => true, onSome: (decoded) => Arr.isReadonlyArrayNonEmpty(decoded.object.review_slate.document.children) }),
@@ -55,8 +55,8 @@ const keepsReview = (variables: Readonly<Record<string, unknown>>): boolean =>
 
 /**
  * Like Hardcover, new goals come back public whatever privacy was sent.
- * @param {Readonly<Record<string, unknown>>} variables The `insert_goal` variables.
- * @returns {Readonly<Record<string, unknown>>} The stored goal.
+ * @param {Schema.JsonObject} variables The `insert_goal` variables.
+ * @returns {Schema.JsonObject} The stored goal.
  */
 const GOAL_DEFAULTS = {
   archived: false,
@@ -70,7 +70,7 @@ const GOAL_DEFAULTS = {
   start_date: "2026-01-01",
 }
 
-const insertedGoal = (variables: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
+const insertedGoal = (variables: Schema.JsonObject): Schema.JsonObject => {
   const decoded = pipe(
     Schema.decodeUnknownOption(GoalObject)(variables),
     Option.match({ onNone: () => ({}), onSome: (goal) => goal.object }),
@@ -202,10 +202,10 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
  * The fake answer for one root field.
  * @param {object} request The field and the request's variables.
  * @param {string} request.field The root field's name (not its alias).
- * @param {Readonly<Record<string, unknown>>} request.variables The request's variables.
- * @returns {unknown} The field's fixture, or a generic success payload.
+ * @param {Schema.JsonObject} request.variables The request's variables.
+ * @returns {Schema.Json} The field's fixture, or a generic success payload.
  */
-const fixture = (request: { readonly field: string; readonly variables: Readonly<Record<string, unknown>> }): unknown =>
+const fixture = (request: { readonly field: string; readonly variables: Schema.JsonObject }): Schema.Json =>
   pipe(Rec.get(FIXTURES, request.field), Option.match({ onNone: () => GENERIC_PAYLOAD, onSome: (answer) => answer(request.variables) }))
 
 export { JSON_NULL, ME, fixture }

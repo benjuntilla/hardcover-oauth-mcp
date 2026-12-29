@@ -17,7 +17,7 @@ const PUBLIC_ACCOUNT = 1
 const FOLLOWS_ACTIVITY = 2
 
 interface GraphHandler {
-  readonly run: (variables: Readonly<Record<string, unknown>>, query: string) => unknown
+  readonly run: (variables: Schema.JsonObject, query: string) => Schema.Json
 }
 
 interface MockUser {
@@ -31,7 +31,7 @@ interface MockUser {
 interface GraphCall {
   readonly query: string
   readonly token: string
-  readonly variables: Readonly<Record<string, unknown>>
+  readonly variables: Schema.JsonObject
 }
 
 interface RecordedCalls {
@@ -42,12 +42,12 @@ interface Answering {
   readonly handlers: Readonly<Record<string, GraphHandler>>
   readonly query: string
   readonly user: MockUser
-  readonly variables: Readonly<Record<string, unknown>>
+  readonly variables: Schema.JsonObject
 }
 
 const GraphBody = Schema.Struct({
   query: Schema.String,
-  variables: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  variables: Schema.optionalKey(Schema.JsonObject),
 })
 
 const rootFields = (query: string): ReadonlyArray<FieldNode> =>
@@ -59,7 +59,7 @@ const rootFields = (query: string): ReadonlyArray<FieldNode> =>
     Option.getOrElse((): ReadonlyArray<FieldNode> => []),
   )
 
-const answered = (answering: Answering, field: FieldNode): readonly [string, unknown] => {
+const answered = (answering: Answering, field: FieldNode): readonly [string, Schema.Json | undefined] => {
   const name = field.name.value
   const key = field.alias?.value ?? name
   if (name === ME_FIELD) {
@@ -113,8 +113,6 @@ const document = (answering: Answering): Response => {
 
 const bearer = (header: string | null): string => pipe(header ?? "", Str.replace(BEARER_PATTERN, ""))
 
-const readJson = (request: Request): Promise<unknown> => request.json()
-
 /**
  * Answers one GraphQL request, as Hardcover would.
  * @param {object} input The mock's state and the request.
@@ -137,8 +135,8 @@ const answerGraphql = (input: {
     if (!input.accessTokens.has(token)) {
       return json({ body: { error: "invalid_token" }, status: UNAUTHORIZED })
     }
-    const body = yield* Effect.promise(() => readJson(input.request)).pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(GraphBody)),
+    const body = yield* Effect.promise(() => input.request.text()).pipe(
+      Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(GraphBody))),
       Effect.orDie,
     )
     const variables = body.variables ?? {}

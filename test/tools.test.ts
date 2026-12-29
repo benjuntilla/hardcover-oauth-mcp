@@ -18,10 +18,7 @@ const SEQUEL_ID = 101
 
 const runtime = ManagedRuntime.make(toolHarness(new Set(SUPPORTED_SCOPES)))
 
-const callsCleanly = (
-  name: string,
-  args: Readonly<Record<string, unknown>>,
-): Effect.Effect<void, ToolCallFailed | Schema.SchemaError, ToolHarness> =>
+const callsCleanly = (name: string, args: Schema.JsonObject): Effect.Effect<void, ToolCallFailed | Schema.SchemaError, ToolHarness> =>
   Effect.gen(function* callWithoutError() {
     const result = yield* callTool(name, args).pipe(Effect.flatMap(succeeded))
     expect(result.structuredContent).toBeDefined()
@@ -49,7 +46,8 @@ const journalPrivacy = Effect.gen(function* journalPrivacy() {
   expect(Option.getOrUndefined(byDefault)?.object).toMatchObject({ privacy_setting_id: 2 })
   yield* clearCalls
   yield* callTool("hardcover_add_journal_entry", { bookId: 100, privacy: "public", text: "Loved it" })
-  expect(yield* sent("DefaultPrivacy")).toHaveLength(NO_CALLS)
+  const value = yield* sent("DefaultPrivacy")
+  expect(value).toHaveLength(NO_CALLS)
   const given = yield* firstSent("insert_reading_journal")
   expect(Option.getOrUndefined(given)?.object).toMatchObject({ privacy_setting_id: 1 })
 })
@@ -67,7 +65,8 @@ const ownership = Effect.gen(function* ownership() {
   yield* clearCalls
   const removed = yield* callTool("hardcover_set_owned", { editionId: 11, owned: false })
   expect(removed.structuredContent).toEqual({ changed: true, owned: false })
-  expect(yield* sent("edition_owned(")).toHaveLength(NO_CALLS)
+  const value = yield* sent("edition_owned(")
+  expect(value).toHaveLength(NO_CALLS)
 })
 
 const rawRouting = Effect.gen(function* rawRouting() {
@@ -115,7 +114,7 @@ const reorder = Effect.gen(function* reorder() {
 const FoundOperations = Schema.Struct({ operations: Schema.Array(Schema.Struct({ kind: Schema.String, name: Schema.String })) })
 
 const findOperations = (
-  args: Readonly<Record<string, unknown>>,
+  args: Schema.JsonObject,
 ): Effect.Effect<typeof FoundOperations.Type, ToolCallFailed | Schema.SchemaError, ToolHarness> =>
   callTool("hardcover_find_operations", args).pipe(
     Effect.map((result) => result.structuredContent),
@@ -146,9 +145,12 @@ const closestType = (name: string): Effect.Effect<string, ToolCallFailed | Schem
   Effect.map(callTool("hardcover_describe_type", { name }), firstText)
 
 const typeSuggestions = Effect.gen(function* typeSuggestions() {
-  expect(yield* closestType("book")).toStartWith("No type named book. Similar: books, ")
-  expect(yield* closestType("UserBook")).toStartWith("No type named UserBook. Similar: user_books, ")
-  expect(yield* closestType("books_by_pk")).toStartWith("No type named books_by_pk. Similar: books")
+  const book = yield* closestType("book")
+  expect(book).toStartWith("No type named book. Similar: books, ")
+  const userBook = yield* closestType("UserBook")
+  expect(userBook).toStartWith("No type named UserBook. Similar: user_books, ")
+  const byPk = yield* closestType("books_by_pk")
+  expect(byPk).toStartWith("No type named books_by_pk. Similar: books")
 })
 
 /** Tool behaviours beyond calling cleanly, each with what it checks. */

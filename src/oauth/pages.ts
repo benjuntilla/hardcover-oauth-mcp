@@ -1,5 +1,5 @@
 /** Server-rendered pages: the consent screen and error/denied notices. */
-import { Array as Arr, Option, pipe } from "effect"
+import { Array as Arr, Option, String as Str, pipe } from "effect"
 import type { ConsentDescription } from "@cloudflare/workers-oauth-provider"
 import { NAV } from "#root/site/routes.ts"
 import type { Requirement } from "#src/hardcover/scopes.ts"
@@ -10,22 +10,22 @@ const FOUND = 302
 const HTML_CONTENT = "text/html; charset=utf-8"
 const NO_STORE = "no-store"
 const FRAME_POLICY = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'"
-/** The characters escaped in HTML text and attributes, as numeric character references. */
-const ESCAPES: Readonly<Record<string, string>> = {
-  '"': "&#34;",
-  "&": "&#38;",
-  "'": "&#39;",
-  "<": "&#60;",
-  ">": "&#62;",
-}
-const ESCAPED = /[&<>"']/gv
 
 /**
  * Escapes text for HTML. Everything from the client (name, scopes, URIs) goes through this.
  * @param {string} value The untrusted text.
  * @returns {string} The escaped text.
  */
-const escapeHtml = (value: string): string => value.replaceAll(ESCAPED, (char) => ESCAPES[char] ?? char)
+const escapeHtml = (value: string): string =>
+  pipe(
+    value,
+    // First, so the references added below are not escaped again.
+    Str.replaceAll("&", "&#38;"),
+    Str.replaceAll('"', "&#34;"),
+    Str.replaceAll("'", "&#39;"),
+    Str.replaceAll("<", "&#60;"),
+    Str.replaceAll(">", "&#62;"),
+  )
 
 /** The static pages' navbar (site/routes.ts), with no page marked current. */
 const NAV_HTML = pipe(

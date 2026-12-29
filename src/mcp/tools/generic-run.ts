@@ -65,7 +65,7 @@ const forbidden = (missing: ReadonlyArray<string>): HardcoverError =>
     message: `This connection lacks permission: ${pipe(missing, Arr.join("; "))}. Reconnect the MCP server and grant those scopes (librarian scopes also need the role).`,
   })
 
-const GraphQLData = Schema.Record(Schema.String, Schema.Unknown)
+const GraphQLData = Schema.JsonObject
 
 /**
  * The name of the operation the guard chose: the one called `operationName`, or the document's only one.
@@ -109,7 +109,7 @@ const checked = (
  */
 const runDocument = (
   options: Readonly<{ allow: Allowance; expect: OperationKind; params: typeof GraphQLParams.Type }>,
-): Effect.Effect<Readonly<{ data: Readonly<Record<string, unknown>> }>, HardcoverError, Session> =>
+): Effect.Effect<Readonly<{ data: Schema.JsonObject }>, HardcoverError, Session> =>
   Effect.gen(function* runCheckedDocument() {
     yield* checked(options)
     const raw = yield* sendDocument(options.params)

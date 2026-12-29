@@ -63,7 +63,7 @@ const handleOf = (html: string): Option.Option<string> => Option.fromNullishOr(H
 
 const precheckedOf = (html: string): ReadonlyArray<string> =>
   pipe(
-    [...html.matchAll(SCOPE_PATTERN)],
+    [...Str.matchAll(SCOPE_PATTERN)(html)],
     Arr.map((match) => match.groups?.scope),
     Arr.filter(Predicate.isNotUndefined),
   )

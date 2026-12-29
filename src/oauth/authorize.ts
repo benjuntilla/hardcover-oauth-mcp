@@ -49,7 +49,7 @@ const defaultHandler = {
   fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url)
     const origin = publicOrigin({ env, url })
-    return platform.runPromise(route(url, { env, origin, req }).pipe(Effect.catchCause((cause) => failurePage(Cause.squash(cause)))))
+    return platform.runPromise(route(url, { env, origin, req }).pipe(Effect.catchCause((cause) => cause.pipe(Cause.squash, failurePage))))
   },
 }
 

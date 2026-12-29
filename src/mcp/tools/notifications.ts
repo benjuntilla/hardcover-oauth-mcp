@@ -9,7 +9,7 @@ const MAX_NOTIFICATIONS_LIMIT = 100
 const DEFAULT_NOTIFICATIONS_OFFSET = 0
 const EMPTY_ID_COUNT = 0
 const NotificationsLimit = Limit({ fallback: DEFAULT_NOTIFICATIONS_LIMIT, max: MAX_NOTIFICATIONS_LIMIT })
-const NotificationIds = Schema.optionalKey(Schema.Array(Id("Notification delivery id.")))
+const NotificationIds = Id("Notification delivery id.").pipe(Schema.Array, Schema.optionalKey)
 
 const ListNotifications = hardcoverTool({
   description: "The user's notifications, newest first (unread only unless told otherwise), with ids to mark them read.",

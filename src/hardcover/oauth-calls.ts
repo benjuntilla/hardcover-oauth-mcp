@@ -134,7 +134,8 @@ const revokeToken = (options: {
 /** A PKCE verifier (43 chars of base64url entropy) and its S256 challenge. */
 const pkce: Effect.Effect<PkcePair, never, Crypto.Crypto> = Effect.gen(function* makePkce() {
   const random = yield* Crypto.Crypto
-  const verifier = Base64Url.encode(yield* Effect.orDie(random.randomBytes(VERIFIER_BYTES)))
+  const value = yield* Effect.orDie(random.randomBytes(VERIFIER_BYTES))
+  const verifier = Base64Url.encode(value)
   const digest = yield* Effect.orDie(random.digest("SHA-256", new TextEncoder().encode(verifier)))
   return { challenge: Base64Url.encode(digest), verifier }
 })

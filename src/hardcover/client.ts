@@ -7,7 +7,7 @@
  *
  * Each document is sent through Effect's GraphQL client (`src/hardcover/transport.ts`).
  */
-import { Array as Arr, Duration, Effect, Option, Order, Ref, Struct, pipe } from "effect"
+import { Array as Arr, Duration, Effect, Option, Order, Ref, String as Str, Struct, pipe } from "effect"
 import { Replies, operationName, runDocument } from "#src/hardcover/transport.ts"
 import type { AccessTokenResult } from "#src/connection/durable-object.ts"
 import type { GraphQLRequest } from "#src/hardcover/graphql.ts"
@@ -81,7 +81,7 @@ const waitSeconds = (headers: globalThis.Headers | Headers.Headers): Option.Opti
     return Option.some(stated)
   }
   const waits = pipe(
-    [...header(headers, "ratelimit").matchAll(RATE_LIMIT_WAITS)],
+    [...Str.matchAll(RATE_LIMIT_WAITS)(header(headers, "ratelimit"))],
     Arr.map((match) => Number(match.groups?.seconds)),
     Arr.filter((wait) => wait > NO_WAIT),
   )

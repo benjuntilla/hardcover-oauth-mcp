@@ -117,10 +117,13 @@ class HardcoverConnection extends DurableObject<Env> {
               }),
             ),
           )
-          return Effect.flatMap(Effect.cached(refresh), (shared) => {
-            this.#refreshing = Option.some(shared)
-            return shared
-          })
+          return refresh.pipe(
+            Effect.cached,
+            Effect.flatMap((shared) => {
+              this.#refreshing = Option.some(shared)
+              return shared
+            }),
+          )
         },
         onSome: (shared) => shared,
       }),
