@@ -2,7 +2,8 @@
  * The Effect services this Worker runs with: Effect's fetch client and Web Crypto. One runtime per
  * isolate serves the Worker's handlers, the Durable Object, and the GraphQL executors.
  */
-import { Crypto, Effect, Layer, ManagedRuntime, Tracer } from "effect"
+import { Digest, SecureRandom } from "effect/crypto"
+import { Effect, Layer, ManagedRuntime, Tracer } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/http"
 
 /**
@@ -23,21 +24,11 @@ const Http: Layer.Layer<HttpClient.HttpClient> = HttpClient.HttpClient.pipe(
   Layer.merge(Layer.succeed(Tracer.DisablePropagation, true)),
 )
 
-/** Effect's `Crypto` on the Web Crypto API that Workers provide. */
-const WebCrypto: Layer.Layer<Crypto.Crypto> = Layer.succeed(
-  Crypto.Crypto,
-  Crypto.make({
-    digest: (algorithm, data) =>
-      Effect.map(
-        Effect.promise(() => crypto.subtle.digest(algorithm, new Uint8Array(data))),
-        (digest) => new Uint8Array(digest),
-      ),
-    randomBytes: (size) => crypto.getRandomValues(new Uint8Array(size)),
-  }),
-)
+/** Effect's random values and digests, on the Web Crypto API that Workers provide. */
+const WebCrypto: Layer.Layer<Digest.Digest | SecureRandom.SecureRandom> = Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto)
 
 /** The runtime, built on first use. */
-const platform: ManagedRuntime.ManagedRuntime<Crypto.Crypto | HttpClient.HttpClient, never> = Http.pipe(
+const platform: ManagedRuntime.ManagedRuntime<Digest.Digest | HttpClient.HttpClient | SecureRandom.SecureRandom, never> = Http.pipe(
   Layer.merge(WebCrypto),
   ManagedRuntime.make,
 )
