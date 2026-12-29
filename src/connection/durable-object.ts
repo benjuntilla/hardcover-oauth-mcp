@@ -8,8 +8,8 @@
  *
  * It also serves the connection's `/mcp` requests (forwarded by the Worker
  * after authentication), so Hardcover calls start next to the tokens and the
- * 2025 protocol revisions' sessions live in this object's memory. When the
- * object is evicted those sessions end, and clients start new ones.
+ * 2025 protocol revisions' sessions live in this object's memory. Its storage
+ * keeps what it takes to start them again after the object restarts.
  */
 import { Clock, Effect, Option, Predicate } from "effect"
 import { REVOKED, disconnectConnection, refreshConnection } from "#src/connection/tokens.ts"
@@ -21,6 +21,7 @@ import type { HttpClient } from "effect/http"
 import { IDLE_TTL_MS } from "#src/connection/state.ts"
 import { McpServers } from "#src/connection/mcp.ts"
 import type { StoredTokens } from "#src/connection/state.ts"
+import { accountCooldown } from "#src/connection/account.ts"
 import { hardcoverEndpoints } from "#src/env.ts"
 import { platform } from "#src/platform.ts"
 
@@ -46,7 +47,8 @@ class HardcoverConnection extends DurableObject<Env> {
   readonly #store = new ConnectionStore(this.ctx.storage)
   readonly #servers = new McpServers({
     accessToken: (rejected?: string): Promise<AccessTokenResult> => this.accessToken(rejected),
-    env: this.env,
+    cooldown: (hcUserId) => accountCooldown({ env: this.env, hcUserId }),
+    graphqlUrl: this.env.HARDCOVER_GRAPHQL_URL,
   })
   #refreshing: Option.Option<Effect.Effect<AccessTokenResult, never, HttpClient.HttpClient>> = Option.none()
 

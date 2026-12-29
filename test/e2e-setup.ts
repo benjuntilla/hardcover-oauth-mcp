@@ -3,7 +3,7 @@
  * both as layers, so disposing the test file's runtime stops `alchemy dev`
  * and then the mock.
  */
-import { Config, Context, Effect, Layer, Option, Schedule } from "effect"
+import { Config, Context, Effect, Layer, Option, Ref, Schedule } from "effect"
 import type { HttpBody, HttpClient, HttpClientError } from "effect/http"
 import { clientLayer, get, succeeded } from "#test/client-http.ts"
 import { ClientError } from "#test/client-walk.ts"
@@ -50,18 +50,31 @@ const mockLayer = Layer.effect(
 /** `alchemy dev` with the e2e stack, which points the Worker at the mock (test/e2e.run.ts). */
 const DEV_COMMAND = ["bun", "node_modules/alchemy/bin/alchemy.js", "dev", "test/e2e.run.ts", "--stage", "e2e", "--no-input"]
 
-const devLayer = Layer.effectDiscard(
+const startDev = Effect.sync(() => spawn(DEV_COMMAND, { stderr: "inherit", stdout: "ignore" }))
+
+/** The running `alchemy dev`. */
+class Dev extends Context.Service<Dev, Ref.Ref<Effect.Success<typeof startDev>>>()("hardcover-oauth-mcp/test/e2e-setup/Dev") {}
+
+/**
+ * Stops `alchemy dev` and waits for the exit, which frees port 1337; otherwise the next readiness check can reach this server.
+ * @param {Ref.Ref} running The running process.
+ * @returns {Effect.Effect<void>} Done once it has exited.
+ */
+const stopDev = (running: Dev["Service"]): Effect.Effect<void> =>
+  Ref.get(running).pipe(
+    Effect.flatMap((dev) =>
+      Effect.promise(() => {
+        dev.kill()
+        return dev.exited
+      }),
+    ),
+  )
+
+const devLayer = Layer.effect(
+  Dev,
   Effect.gen(function* startAlchemyDev() {
     yield* Mock
-    yield* Effect.acquireRelease(
-      Effect.sync(() => spawn(DEV_COMMAND, { stderr: "inherit", stdout: "ignore" })),
-      // Waits for the exit, which frees port 1337; otherwise the next run's readiness check can reach this server.
-      (dev) =>
-        Effect.promise(() => {
-          dev.kill()
-          return dev.exited
-        }),
-    )
+    return yield* Effect.acquireRelease(Effect.flatMap(startDev, Ref.make), stopDev)
   }),
 )
 
@@ -78,6 +91,14 @@ const waitForWorker: Effect.Effect<void, ClientError, HttpClient.HttpClient> = r
   Effect.timeoutOrElse({ duration: STARTUP, orElse: () => Effect.fail(ClientError.make({ message: "alchemy dev did not start" })) }),
 )
 
+/** Restarts workerd, which empties the memory of every Durable Object; `alchemy dev` keeps their storage on disk. */
+const restartWorker: Effect.Effect<void, ClientError, Dev | HttpClient.HttpClient> = Effect.gen(function* restartDev() {
+  const running = yield* Dev
+  yield* stopDev(running)
+  yield* Effect.flatMap(startDev, (dev) => Ref.set(running, dev))
+  yield* waitForWorker
+})
+
 const skipped = Config.String("E2E").pipe(
   Config.option,
   Effect.map((value) => Option.isNone(value) || value.value !== ENABLED),
@@ -89,7 +110,7 @@ const skipped = Config.String("E2E").pipe(
  * Application module, not a public API.
  * @internal
  */
-export { BASE, Mock, harnessLayer, skipped, waitForWorker }
+export { BASE, Mock, harnessLayer, restartWorker, skipped, waitForWorker }
 
 /**
  * Application module, not a public API.

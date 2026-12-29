@@ -2,8 +2,8 @@
  * End-to-end cases up to the static pages: discovery, authorization, the
  * 2026-07-28 transport, and 2025-06-18 sessions.
  */
-import { Array as Arr, Effect, Option, Schema, String as Str, pipe } from "effect"
-import { BASE, Mock } from "#test/e2e-setup.ts"
+import { Array as Arr, Effect, Option, Schema, String as Str, Struct, pipe } from "effect"
+import { BASE, Mock, restartWorker } from "#test/e2e-setup.ts"
 import type { HttpClient, HttpClientResponse } from "effect/http"
 import { currentSession, remember } from "#test/e2e-session.ts"
 import { decodeJson, get, post, textBody } from "#test/client-http.ts"
@@ -13,6 +13,7 @@ import { approved } from "#test/oauth-client.ts"
 import { expect } from "bun:test"
 
 const ACCEPTED = 202
+const CONCURRENT_CALLERS = 3
 const LEGACY_PROTOCOL = "2025-06-18"
 const MINIMUM_TOOLS = 3
 const NO_CONTENT = 204
@@ -162,6 +163,17 @@ const legacySession = Effect.gen(function* serveLegacySession() {
   expect(afterEnd.status).toBe(NOT_FOUND)
 })
 
+const restartedSession = Effect.gen(function* serveRestartedSession() {
+  const token = (yield* currentSession).tokens.access_token
+  const inSession = yield* legacyInitialize(token)
+  yield* restartWorker
+  const calls = Arr.replicate(legacyCalls({ inSession, token }), CONCURRENT_CALLERS)
+  yield* Effect.all(calls, { concurrency: "unbounded" })
+  const unknown = Struct.assign(inSession, { "mcp-session-id": "nope" })
+  const refused = yield* legacyMcp({ base: BASE, body: { id: 5, jsonrpc: "2.0", method: "tools/list" }, headers: unknown, token })
+  expect(refused.status).toBe(NOT_FOUND)
+})
+
 const page = (path: string): Effect.Effect<string, CaseError, HttpClient.HttpClient> =>
   Effect.gen(function* servePage() {
     const response = yield* get({ url: `${BASE}${path}` })
@@ -190,4 +202,4 @@ const staticPages = Effect.gen(function* serveStaticPages() {
  * Application module, not a public API.
  * @internal
  */
-export { authorization, discovery, legacySession, staticPages, toolNames, toolsOverCurrentProtocol }
+export { authorization, discovery, legacySession, restartedSession, staticPages, toolNames, toolsOverCurrentProtocol }

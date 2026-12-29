@@ -12,7 +12,7 @@ You sign in on Hardcover's own site, so your password never reaches this server.
 
 There are no analytics, ads, or trackers. The pages run no scripts and load nothing from other sites.
 
-- **Your connection.** When you connect an MCP client, the server keeps your Hardcover access and refresh tokens, user id, and username. It also notes when you connected and when you last used the connection. These live in a Cloudflare Durable Object dedicated to that connection and never reach your MCP client.
+- **Your connection.** When you connect an MCP client, the server keeps your Hardcover access and refresh tokens, user id, and username. It also notes when you connected and when you last used the connection. If your client uses an MCP version from before 2026-07-28, the server also keeps its newest 100 sessions. Each has an id, a protocol version, and a start time. It also has what the client says about itself, such as its name, version, and features. All of this lives in a Cloudflare Durable Object dedicated to that connection. The tokens never reach your MCP client.
 - **The authorization grant.** Cloudflare KV holds the grant your MCP client received. A pseudonym of your Hardcover user id names it. It has your username, the permissions you approved, and hashes of the client's tokens. It also holds your user id, Supporter status, and librarian roles, encrypted with the client's token.
 - **MCP client registrations.** The name, website, and redirect addresses an MCP client registers with.
 - **Cookies.** The consent page sets cookies that tie the sign-in to your browser and remember which apps you already approved here.
@@ -26,6 +26,7 @@ Only the operator can see this data, through the Cloudflare account that hosts t
 ## Retention
 
 - After **150 days** without use, the server revokes a connection at Hardcover and deletes it.
+- A stored MCP session expires **30 days** after it started. The server deletes it when your client ends it or next starts another, or with the connection.
 - A daily job purges expired grants and tokens from KV.
 - Cloudflare keeps logs for up to 7 days.
 

@@ -123,7 +123,7 @@ It runs on the Cloudflare Developer Platform (Workers, Durable Objects, and KV),
 
 The Worker is an OAuth authorization server for MCP clients, built on `@cloudflare/workers-oauth-provider`. It supports dynamic client registration and Client ID Metadata Documents.
 
-The Worker checks each `/mcp` request (token, allowlist, the server's own rate limit, scopes) and forwards it to the connection's Durable Object. The object runs Effect's MCP server. It speaks the sessionless 2026-07-28 revision as well as 2025-11-25, 2025-06-18, and 2025-03-26. Sessions for the 2025 revisions live in the object's memory. When Cloudflare evicts an idle object, its sessions end: the client gets a 404 and, as the protocol requires, starts a new session.
+The Worker checks each `/mcp` request (token, allowlist, the server's own rate limit, scopes) and forwards it to the connection's Durable Object. The object runs Effect's MCP server. It speaks the sessionless 2026-07-28 revision as well as 2025-11-25, 2025-06-18, and 2025-03-26. Sessions for the 2025 revisions live in the object's memory, and its storage keeps how each one started. After Cloudflare restarts an object, the next request in a session starts it again, and the client doesn't notice. The object keeps its newest 100 sessions, for up to 30 days each. An older one gets a 404 after a restart and, as the protocol requires, the client starts a new session.
 
 ## Tools
 

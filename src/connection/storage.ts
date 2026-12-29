@@ -2,9 +2,11 @@
  * Durable Object storage for one Hardcover connection, with this isolate's copy
  * of the stored state. A failed storage call is a defect, as it always was.
  */
-import { Clock, Effect, Option, Predicate, Schema, Struct } from "effect"
+import { Array as Arr, Clock, Effect, Option, Predicate, Schema, Struct } from "effect"
 import { IDLE_TTL_MS, StoredState } from "#src/connection/state.ts"
+import { StoredSessions, withSession } from "#src/connection/stored-sessions.ts"
 import type { ConnectionState } from "#src/connection/state.ts"
+import type { StoredSession } from "#src/connection/stored-sessions.ts"
 
 /** Persist `lastUsedAt` at most this often, so tool calls don't each cost a storage write. */
 const TOUCH_HOURS = 12
@@ -12,6 +14,7 @@ const SECONDS_PER_HOUR = 3600
 const MILLIS_PER_SECOND = 1000
 const TOUCH_INTERVAL_MS = TOUCH_HOURS * SECONDS_PER_HOUR * MILLIS_PER_SECOND
 const STATE_KEY = "state"
+const SESSIONS_KEY = "sessions"
 
 /**
  * A stored connection. Earlier deployments kept a connection Hardcover refused, marked with `revoked`;
@@ -24,8 +27,8 @@ const Stored = Schema.OptionFromUndefinedOr(StoredRecord)
 
 /** The Durable Object storage calls a connection makes. */
 interface Storage {
-  readonly get: (key: string) => Promise<typeof Stored.Encoded>
-  readonly put: (key: string, value: ConnectionState) => Promise<void>
+  readonly get: (key: string) => Promise<typeof Stored.Encoded | StoredSessions>
+  readonly put: (key: string, value: ConnectionState | StoredSessions) => Promise<void>
   readonly setAlarm: (scheduledTime: number) => Promise<void>
   readonly deleteAlarm: () => Promise<void>
   readonly deleteAll: () => Promise<void>
@@ -36,6 +39,7 @@ class ConnectionStore {
   readonly #storage: Storage
   #known = false
   #state: Option.Option<ConnectionState> = Option.none()
+  #sessions: Option.Option<StoredSessions> = Option.none()
 
   /**
    * A store over the object's storage.
@@ -98,6 +102,73 @@ class ConnectionStore {
   }
 
   /**
+   * The stored MCP sessions, read once per isolate. Ones in a shape this deployment doesn't know are dropped, since a
+   * client can start a new session.
+   * @returns {Effect.Effect<StoredSessions>} The sessions, oldest first.
+   */
+  public sessions(): Effect.Effect<StoredSessions> {
+    return Effect.suspend(() =>
+      Option.match(this.#sessions, {
+        onNone: () =>
+          Effect.promise(() => this.#storage.get(SESSIONS_KEY)).pipe(
+            Effect.map((stored) => {
+              // A session may have been added, or all erased, while this read ran.
+              const sessions = Option.getOrElse(this.#sessions, () =>
+                Option.getOrElse(Schema.decodeUnknownOption(StoredSessions)(stored), () => []),
+              )
+              this.#sessions = Option.some(sessions)
+              return sessions
+            }),
+          ),
+        onSome: Effect.succeed,
+      }),
+    )
+  }
+
+  /**
+   * Stores a new MCP session, in one write.
+   * @param {StoredSession} started The session.
+   * @returns {Effect.Effect<void>} Done once stored.
+   */
+  public addSession(started: StoredSession): Effect.Effect<void> {
+    return this.#changeSessions((sessions) => withSession({ sessions, started }))
+  }
+
+  /**
+   * Erases an MCP session the client ended.
+   * @param {string} id The session's id.
+   * @returns {Effect.Effect<void>} Done once erased.
+   */
+  public removeSession(id: string): Effect.Effect<void> {
+    return this.#changeSessions((sessions) => {
+      const kept = Arr.filter(sessions, (session) => session.id !== id)
+      return kept.length === sessions.length ? sessions : kept
+    })
+  }
+
+  /**
+   * Changes the stored sessions, unless the connection was erased in the meantime or `change` returns them as they are.
+   * @param {(sessions: StoredSessions) => StoredSessions} change The change.
+   * @returns {Effect.Effect<void>} Done once stored.
+   */
+  #changeSessions(change: (sessions: StoredSessions) => StoredSessions): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* changeSessions() {
+      yield* this.sessions()
+      yield* this.load()
+      // One step, so no other request's change comes in between.
+      yield* Effect.promise(() => {
+        const before = Option.getOrElse(this.#sessions, () => [])
+        const after = change(before)
+        if (Option.isNone(this.#state) || after === before) {
+          return Promise.resolve()
+        }
+        this.#sessions = Option.some(after)
+        return this.#storage.put(SESSIONS_KEY, after)
+      })
+    })
+  }
+
+  /**
    * Schedules the idle check.
    * @param {number} at Epoch milliseconds.
    * @returns {Effect.Effect<void>} Done once scheduled.
@@ -113,6 +184,7 @@ class ConnectionStore {
   public forget(): Effect.Effect<void> {
     return Effect.sync(() => {
       this.#remember(Option.none())
+      this.#sessions = Option.some([])
     }).pipe(
       Effect.andThen(Effect.promise(() => this.#storage.deleteAlarm())),
       Effect.andThen(Effect.promise(() => this.#storage.deleteAll())),

@@ -6,7 +6,7 @@
  */
 import { accountLimit, hardcoverLimit, refusal, registrationLimit, stepUp } from "#test/e2e-limits.ts"
 import { afterAll, beforeAll, describe, test } from "bun:test"
-import { authorization, discovery, legacySession, staticPages, toolsOverCurrentProtocol } from "#test/e2e-cases.ts"
+import { authorization, discovery, legacySession, restartedSession, staticPages, toolsOverCurrentProtocol } from "#test/e2e-cases.ts"
 import { hardcoverRefresh, mcpRefresh, revocation } from "#test/e2e-refresh.ts"
 import { harnessLayer, skipped, waitForWorker } from "#test/e2e-setup.ts"
 import { ManagedRuntime } from "effect"
@@ -21,6 +21,7 @@ const connectionTests = (): void => {
   test("authorizes through consent and Hardcover", () => runtime.runPromise(authorization))
   test("lists tools over 2026-07-28 and calls one", () => runtime.runPromise(toolsOverCurrentProtocol))
   test("serves 2025-06-18 clients in a session held by the connection's Durable Object", () => runtime.runPromise(legacySession))
+  test("keeps a 2025-06-18 session when the Durable Object restarts", () => runtime.runPromise(restartedSession), HOOK_TIMEOUT)
   test("serves the README, privacy notice, terms, and security policy as static pages, styled like the consent page", () =>
     runtime.runPromise(staticPages))
 }

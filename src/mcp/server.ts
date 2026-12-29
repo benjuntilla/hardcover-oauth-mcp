@@ -2,7 +2,8 @@
  * The MCP server itself: Effect's Streamable HTTP server with the Hardcover
  * toolkit, speaking the sessionless 2026-07-28 revision and the sessionful
  * 2025 revisions. Each `HardcoverConnection` Durable Object runs one for its
- * connection, so 2025 sessions live in that object's memory.
+ * connection, so 2025 sessions live in that object's memory (connection/sessions.ts
+ * starts them again after a restart).
  */
 import { Array as Arr, Effect, ErrorReporter, Layer, Logger, Option, Predicate, Record as Rec, Scheduler, Struct, pipe } from "effect"
 import { HardcoverToolkit, HardcoverToolkitLive } from "#src/mcp/toolkit.ts"
