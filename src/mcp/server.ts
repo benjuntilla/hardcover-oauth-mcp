@@ -100,6 +100,12 @@ const ReportDefects = Layer.mergeAll(
 const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))
 
 /**
+ * How long clients may reuse the discovery result and the tool list. Both change only with a deploy or when the user
+ * reconnects with other scopes, so this is how long a client may miss that. A call the scopes don't allow is refused either way.
+ */
+const LIST_CACHE = { cacheScope: "private", ttl: "5 minutes" } as const
+
+/**
  * A fetch handler serving `/mcp` for one connection. Only the tools its scopes
  * allow are registered, so `tools/list` shows exactly what it can call.
  * @param {object} options The connection and where the client reached it.
@@ -137,6 +143,7 @@ const makeMcpHandler = (options: {
         // A connection's tool list never changes, and a client listening for changes would keep its Durable Object
         // running the whole time.
         allowSubscriptions: false,
+        cacheHints: { discover: LIST_CACHE, tools: LIST_CACHE },
         icons: serverIcons,
         instructions: SERVER_INFO.instructions,
         name: SERVER_INFO.name,
