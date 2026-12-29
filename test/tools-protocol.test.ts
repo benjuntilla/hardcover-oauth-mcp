@@ -16,6 +16,8 @@ const REGISTRY_ENTRY = new URL("../server.json", import.meta.url).pathname
 const ACCEPTED = 202
 const NOT_FOUND = 404
 const METHOD_NOT_FOUND = -32_601
+/** Five minutes. */
+const LIST_TTL_MS = 300_000
 const DATA_PREFIX = "data:"
 const JSON_START = "{"
 const JSON_NULL_TEXT = "null"
@@ -39,6 +41,8 @@ const IconsMessage = Schema.fromJsonString(Schema.Struct({ result: Schema.Struct
 const ToolListMessage = Schema.fromJsonString(Schema.Struct({ result: ToolList }))
 const Discovered = Schema.Struct({ capabilities: Schema.Struct({ tools: Schema.Struct({ listChanged: Schema.Boolean }) }) })
 const DiscoverMessage = Schema.fromJsonString(Schema.Struct({ result: Discovered }))
+const Cached = Schema.Struct({ cacheScope: Schema.String, ttlMs: Schema.Int })
+const CachedMessage = Schema.fromJsonString(Schema.Struct({ result: Cached }))
 const ErrorMessage = Schema.fromJsonString(Schema.Struct({ error: Schema.Struct({ code: Schema.Int }) }))
 const ToolCallMessage = Schema.fromJsonString(Schema.Struct({ result: ToolCalled }))
 
@@ -211,6 +215,16 @@ const refusesSubscriptions = Effect.gen(function* refusesSubscriptions() {
   expect(refused.error.code).toBe(METHOD_NOT_FOUND)
 })
 
+const cacheableLists = Effect.gen(function* cacheableLists() {
+  const hints = yield* Effect.forEach(
+    ["server/discover", "tools/list"],
+    (method) => currentRequest(method, {}).pipe(Effect.flatMap(messageText), Effect.flatMap(Schema.decodeEffect(CachedMessage))),
+    { concurrency: 1 },
+  )
+  const expected = { result: { cacheScope: "private", ttlMs: LIST_TTL_MS } }
+  expect(hints).toEqual([expected, expected])
+})
+
 const sessionFlow = Effect.gen(function* sessionFlow() {
   const inSession = yield* initialize
   yield* listsScopedTools(inSession)
@@ -225,6 +239,8 @@ describe("protocol", () => {
   test("2025-06-18 clients get a session, and only the tools their scopes allow", () => runtime.runPromise(sessionFlow))
 
   test("2026-07-28 clients are told there are no change notifications to listen for", () => runtime.runPromise(refusesSubscriptions))
+
+  test("2026-07-28 clients may reuse the tool list for a few minutes", () => runtime.runPromise(cacheableLists))
 
   test("2025-11-25 clients get icons that the site serves from the server's own origin, matching server.json", () =>
     runtime.runPromise(servesIcons))
