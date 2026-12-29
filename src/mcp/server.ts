@@ -4,11 +4,13 @@
  * 2025 revisions. Each `HardcoverConnection` Durable Object runs one for its
  * connection, so 2025 sessions live in that object's memory.
  */
-import { Array as Arr, Effect, ErrorReporter, Layer, Logger, Option, Predicate, Record as Rec, Scheduler, pipe } from "effect"
+import { Array as Arr, Effect, ErrorReporter, Layer, Logger, Option, Predicate, Record as Rec, Scheduler, Struct, pipe } from "effect"
 import { HardcoverToolkit, HardcoverToolkitLive } from "#src/mcp/toolkit.ts"
 import { HttpRouter, HttpServer } from "effect/http"
 import { McpProtocol, McpSchema, McpServer, Toolkit } from "effect/ai"
+import type { ConnectionSession } from "#src/mcp/session.ts"
 import { Session } from "#src/mcp/session.ts"
+import { WaitBudget } from "#src/hardcover/wait-limit.ts"
 import type { ToolPolicy } from "#src/mcp/define.ts"
 import { toolPolicy } from "#src/mcp/define.ts"
 import { version } from "#root/package.json"
@@ -101,12 +103,12 @@ const SyncScheduler = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedSche
  * A fetch handler serving `/mcp` for one connection. Only the tools its scopes
  * allow are registered, so `tools/list` shows exactly what it can call.
  * @param {object} options The connection and where the client reached it.
- * @param {Session["Service"]} options.session The connection.
+ * @param {ConnectionSession} options.session The connection.
  * @param {string} options.origin The origin the client reached the server at, for icon URLs.
  * @returns {ReturnType<typeof HttpRouter.toWebHandler>} The handler.
  */
 const makeMcpHandler = (options: {
-  readonly session: Session["Service"]
+  readonly session: ConnectionSession
   readonly origin: string
 }): { readonly handler: (request: Request) => Promise<Response>; readonly dispose: () => Promise<void> } => {
   const { origin, session } = options
@@ -120,8 +122,10 @@ const makeMcpHandler = (options: {
       }),
     ),
   )
-  // Tools read the connection per request, so it comes from middleware rather than a layer.
-  const withSession = McpServer.middleware<{ provides: Session }>()((handler) => Effect.provideService(handler, Session, session))
+  // Tools read the connection per request, so it comes from middleware rather than a layer. Each request gets its own wait budget.
+  const withSession = McpServer.middleware<{ provides: Session }>()((handler) =>
+    Effect.suspend(() => Effect.provideService(handler, Session, Struct.assign(session, { waits: new WaitBudget() }))),
+  )
   // The handlers layer covers every tool; registration only looks up the ones in this toolkit.
   const toolkit = Toolkit.make(...tools)
   const app = McpServer.toolkit(toolkit).pipe(

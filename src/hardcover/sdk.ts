@@ -18,11 +18,14 @@ import {
   SignedOutError,
   TimeoutError,
   UnsupportedOperationError,
+  fetchTransport,
 } from "@hardcover/sdk"
 import { Array as Arr, Effect, Option, Predicate, pipe } from "effect"
+import { waitLimited, withinBudget } from "#src/hardcover/wait-limit.ts"
 import type { AccessTokenResult } from "#src/connection/durable-object.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
 import { USER_AGENT } from "#src/env.ts"
+import type { SdkCall } from "#src/hardcover/wait-limit.ts"
 
 /** How a tool reaches Hardcover: the SDK client, plus the connection's user id. */
 interface Hardcover {
@@ -128,11 +131,11 @@ const fromSdk = (error: unknown): HardcoverError => {
 
 /**
  * Runs an SDK call and turns its errors into this server's tool errors.
- * @param {Function} attempt The SDK call.
+ * @param {SdkCall} call The SDK call, and how long the tool call may still wait for Hardcover's rate limit.
  * @returns {Effect.Effect} Its result.
  */
-const sdk = <Result>(attempt: () => Promise<Result>): Effect.Effect<Result, HardcoverError> =>
-  Effect.tryPromise({ catch: fromSdk, try: attempt })
+const sdk = <Result>(call: SdkCall<Result>): Effect.Effect<Result, HardcoverError> =>
+  Effect.tryPromise({ catch: fromSdk, try: () => withinBudget(call) })
 
 /**
  * The token, or the error the SDK should throw when the connection has none.
@@ -155,6 +158,7 @@ const accepted = (result: AccessTokenResult): string => {
  */
 const makeHardcover = ({ source, userId }: { readonly source: ClientSource; readonly userId: number }): Hardcover => {
   const client = new HardcoverClient({
+    ...waitLimited(fetchTransport()),
     auth: {
       // The connection refreshes a token that is about to expire. Asking every time keeps concurrent callers on one refresh.
       getAccessToken: (): Promise<string> => source.accessToken().then(accepted),
