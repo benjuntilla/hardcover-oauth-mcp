@@ -1,0 +1,3 @@
+# varlock loads the .env files (see .env.schema). Bun would pass encrypted values on as they are, so a deploy
+# without varlock would upload the ciphertext instead of stopping at the missing credentials.
+env = false
