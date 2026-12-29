@@ -1,5 +1,7 @@
 /** A Durable Object's storage in memory, with the alarms set on it. */
-import type { CooldownStorage, RateLimitBlock } from "#src/connection/cooldown.ts"
+import type { CooldownStorage, CooldownWrites, RateLimitBlock } from "#src/connection/cooldown.ts"
+
+const START = 0
 
 class FakeStorage implements CooldownStorage {
   public readonly alarms: Array<number> = []
@@ -20,6 +22,19 @@ class FakeStorage implements CooldownStorage {
   public readonly setAlarm = (scheduledTime: number): Promise<void> => {
     this.alarms.push(scheduledTime)
     return Promise.resolve()
+  }
+
+  public readonly transaction = (change: (transaction: CooldownWrites) => Promise<void>): Promise<void> => {
+    const entries = new Map(this.entries)
+    const alarms = [...this.alarms]
+    return change(this).catch((error: unknown) => {
+      this.entries.clear()
+      for (const [key, value] of entries) {
+        this.entries.set(key, value)
+      }
+      this.alarms.splice(START, this.alarms.length, ...alarms)
+      throw error
+    })
   }
 }
 

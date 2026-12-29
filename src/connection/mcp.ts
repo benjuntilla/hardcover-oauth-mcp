@@ -10,6 +10,7 @@ import type { Env } from "#src/env.ts"
 import type { ForwardedGrant } from "#src/connection/grant.ts"
 import type { McpHandler } from "#src/mcp/server.ts"
 import { REVOKED_MESSAGE } from "#src/connection/state.ts"
+import { Refusal } from "#src/hardcover/wait-limit.ts"
 import { accountCooldown } from "#src/connection/account.ts"
 import { makeHardcover } from "#src/hardcover/sdk.ts"
 import { makeMcpHandler } from "#src/mcp/server.ts"
@@ -26,6 +27,8 @@ class McpServers {
   readonly #options: ServerOptions
   /** A refreshed token can carry fewer scopes than the grant, so there is one server per origin and scope set. */
   readonly #servers = new Map<string, McpHandler>()
+  /** The servers share it, so a 429 one of them gets stops them all, even while the account's cooldown can't be reached. */
+  #refusal: Option.Option<Refusal> = Option.none()
 
   /**
    * Servers for one connection.
@@ -64,9 +67,10 @@ class McpServers {
     const key = pipe(grant.scopes, Arr.sortBy(Order.String), Arr.prepend(origin), Arr.join(" "))
     return Option.getOrElse(Option.fromNullishOr(this.#servers.get(key)), () => {
       const { accessToken, env } = this.#options
-      const cooldown = accountCooldown({ env, hcUserId: state.hcUserId })
+      const refusal = Option.getOrElse(this.#refusal, () => new Refusal(accountCooldown({ env, hcUserId: state.hcUserId })))
+      this.#refusal = Option.some(refusal)
       const session = {
-        hardcover: makeHardcover({ source: { accessToken, cooldown, url: env.HARDCOVER_GRAPHQL_URL }, userId: state.hcUserId }),
+        hardcover: makeHardcover({ source: { accessToken, refusal, url: env.HARDCOVER_GRAPHQL_URL }, userId: state.hcUserId }),
         hcUserId: state.hcUserId,
         librarianRoles: grant.librarianRoles,
         scopes: new Set(grant.scopes),

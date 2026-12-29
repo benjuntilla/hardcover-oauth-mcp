@@ -3,7 +3,7 @@ import { Effect, Exit, Option } from "effect"
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
 import { CooldownStore } from "#src/connection/cooldown.ts"
 import { FakeStorage } from "#test/fake-storage.ts"
-import type { RateLimitBlock } from "#src/connection/cooldown.ts"
+import type { CooldownStorage, RateLimitBlock } from "#src/connection/cooldown.ts"
 
 const START = 1_000_000
 const LONG: RateLimitBlock = { until: START + 2000, window: "daily" }
@@ -35,13 +35,23 @@ const erasure = Effect.gen(function* erasure() {
   expect([...storage.entries.values()]).toEqual([])
 })
 
-const alarmFirst = Effect.gen(function* alarmFirst() {
-  setSystemTime(START)
-  const storage = Object.assign(new FakeStorage(), { setAlarm: () => Promise.reject(new Error("no alarm")) })
-  const exit = yield* Effect.exit(new CooldownStore(storage).record(SHORT))
-  expect(Exit.isFailure(exit)).toBe(true)
-  expect([...storage.entries.values()]).toEqual([])
-})
+const refuse = (): Promise<never> => Promise.reject(new Error("storage failed"))
+
+/**
+ * A block that can't be saved whole leaves the one before it, and its erasure, as they were.
+ * @param {Partial<CooldownStorage>} failing The storage call that fails.
+ * @returns {Effect.Effect<void>} The test.
+ */
+const savesWhole = (failing: Partial<CooldownStorage>): Effect.Effect<void> =>
+  Effect.gen(function* savesWhole() {
+    setSystemTime(START)
+    const storage = new FakeStorage()
+    yield* new CooldownStore(storage).record(SHORT)
+    const exit = yield* Effect.exit(new CooldownStore(Object.assign(storage, failing)).record(LONG))
+    expect(Exit.isFailure(exit)).toBe(true)
+    expect([...storage.entries.values()]).toEqual([SHORT])
+    expect(storage.alarms).toEqual([SHORT.until])
+  })
 
 describe("cooldown storage", () => {
   afterEach(() => {
@@ -50,5 +60,6 @@ describe("cooldown storage", () => {
 
   test("keeps the block that lasts longest", () => Effect.runPromise(longestBlock))
   test("erases a block only once it has passed", () => Effect.runPromise(erasure))
-  test("keeps no block that it can't schedule the erasure of", () => Effect.runPromise(alarmFirst))
+  test("changes nothing when the block can't be stored", () => Effect.runPromise(savesWhole({ put: refuse })))
+  test("changes nothing when the erasure can't be scheduled", () => Effect.runPromise(savesWhole({ setAlarm: refuse })))
 })

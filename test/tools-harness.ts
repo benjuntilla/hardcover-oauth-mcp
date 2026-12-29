@@ -12,7 +12,7 @@ import { makeFakeHardcover } from "#test/tools-fake.ts"
 import { makeMcpHandler } from "#src/mcp/server.ts"
 import { CooldownStore } from "#src/connection/cooldown.ts"
 import { FakeStorage } from "#test/fake-storage.ts"
-import { waitLimited } from "#src/hardcover/wait-limit.ts"
+import { Refusal, waitLimited } from "#src/hardcover/wait-limit.ts"
 
 /** A self-hosted deployment's address, so URLs that assume localhost or the hosted server fail the tests. */
 const MCP_ORIGIN = "https://mcp.example.test"
@@ -82,8 +82,8 @@ const toolHarness = (options: {
             }).pipe(Effect.catch(failure), Effect.flatMap(encode)),
           ),
       }
-      const cooldown = new CooldownStore(new FakeStorage())
-      const limited = waitLimited({ cooldown, transport })
+      const refusal = new Refusal(new CooldownStore(new FakeStorage()))
+      const limited = waitLimited({ refusal, transport })
       const client = new HardcoverClient({ endpoint: "https://example.test/graphql", token: "test", ...limited })
       const session = {
         hardcover: { client, userId: ME },

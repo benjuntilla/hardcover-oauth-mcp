@@ -25,7 +25,7 @@ import { waitLimited, withinBudget } from "#src/hardcover/wait-limit.ts"
 import type { AccessTokenResult } from "#src/connection/durable-object.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
 import { USER_AGENT } from "#src/env.ts"
-import type { Cooldown, SdkCall } from "#src/hardcover/wait-limit.ts"
+import type { Refusal, SdkCall } from "#src/hardcover/wait-limit.ts"
 
 /** How a tool reaches Hardcover: the SDK client, plus the connection's user id. */
 interface Hardcover {
@@ -38,8 +38,8 @@ interface ClientSource {
   /** A token fetched earlier in this request, to save a Durable Object round trip. */
   readonly initialToken?: string | undefined
   readonly accessToken: (rejected?: string) => Promise<AccessTokenResult>
-  /** The rate-limit block the account's connections share. */
-  readonly cooldown: Cooldown
+  /** The account's rate-limit block. */
+  readonly refusal: Refusal
 }
 
 const MESSAGE_SEPARATOR = "; "
@@ -189,7 +189,7 @@ const accepted = (result: AccessTokenResult): string => {
  */
 const makeHardcover = ({ source, userId }: { readonly source: ClientSource; readonly userId: number }): Hardcover => {
   const client = new HardcoverClient({
-    ...waitLimited({ cooldown: source.cooldown, transport: fetchTransport() }),
+    ...waitLimited({ refusal: source.refusal, transport: fetchTransport() }),
     auth: {
       // The connection refreshes a token that is about to expire. Asking every time keeps concurrent callers on one refresh.
       getAccessToken: (): Promise<string> => source.accessToken().then(accepted),

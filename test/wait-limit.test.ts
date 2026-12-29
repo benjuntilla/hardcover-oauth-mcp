@@ -1,8 +1,7 @@
 /** How long a tool call waits for Hardcover's rate limit, against a scripted transport. */
 import { HardcoverClient, RateLimitError } from "@hardcover/sdk"
-import { WaitBudget, waitLimited } from "#src/hardcover/wait-limit.ts"
+import { Refusal, WaitBudget, waitLimited } from "#src/hardcover/wait-limit.ts"
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
-import type { Cooldown } from "#src/hardcover/wait-limit.ts"
 import { CooldownStore } from "#src/connection/cooldown.ts"
 import { Effect, Struct } from "effect"
 import { FakeStorage } from "#test/fake-storage.ts"
@@ -35,10 +34,10 @@ interface Scripted {
 /**
  * A client whose transport always gives the same answer.
  * @param {HttpResponse} response The answer.
- * @param {Cooldown} cooldown The block it shares with the account's other connections.
+ * @param {Refusal} refusal The block it shares with its connection's other clients.
  * @returns {Scripted} The client, and how many requests it has sent.
  */
-const scripted = (response: HttpResponse, cooldown: Cooldown = new CooldownStore(new FakeStorage())): Scripted => {
+const scripted = (response: HttpResponse, refusal: Refusal = new Refusal(new CooldownStore(new FakeStorage()))): Scripted => {
   const requests: Array<string> = []
   const transport = {
     send: (request: Readonly<{ body: string }>): Promise<HttpResponse> => {
@@ -46,7 +45,11 @@ const scripted = (response: HttpResponse, cooldown: Cooldown = new CooldownStore
       return Promise.resolve(response)
     },
   }
-  const client = new HardcoverClient({ endpoint: "https://example.test/graphql", token: "test", ...waitLimited({ cooldown, transport }) })
+  const client = new HardcoverClient({
+    endpoint: "https://example.test/graphql",
+    token: "test",
+    ...waitLimited({ refusal, transport }),
+  })
   return { client, sent: () => requests.length }
 }
 
@@ -139,8 +142,8 @@ const refusal = (client: HardcoverClient): Effect.Effect<string> =>
 const stopsOthers = Effect.gen(function* stopsOthers() {
   setSystemTime(START)
   const account = new CooldownStore(new FakeStorage())
-  const limited = scripted(refused, account)
-  const other = scripted(answered, account)
+  const limited = scripted(refused, new Refusal(account))
+  const other = scripted(answered, new Refusal(account))
   yield* refusal(limited.client)
   const message = yield* refusal(other.client)
   expect(message).toContain("Wait 20 seconds")
@@ -154,11 +157,14 @@ const stopsOthers = Effect.gen(function* stopsOthers() {
 const broken = (): Effect.Effect<never> => Effect.die("no cooldown")
 
 const keepsOwn = Effect.gen(function* keepsOwn() {
-  const { client, sent } = scripted(refused, { current: broken, record: broken })
-  yield* refusal(client)
-  const message = yield* refusal(client)
-  expect(message).toContain("Wait 20 seconds")
-  expect(sent()).toBe(ONE_REQUEST)
+  const connection = new Refusal({ current: broken, record: broken })
+  const limited = scripted(refused, connection)
+  const other = scripted(answered, connection)
+  yield* refusal(limited.client)
+  const messages = yield* Effect.all([refusal(limited.client), refusal(other.client)])
+  expect(messages).toEqual([expect.stringContaining("Wait 20 seconds"), expect.stringContaining("Wait 20 seconds")])
+  expect(limited.sent()).toBe(ONE_REQUEST)
+  expect(other.sent()).toBe(NO_REQUESTS)
 })
 
 /** Hardcover's answer to a request that used up the burst limit for a minute. */
@@ -167,7 +173,7 @@ const spent: HttpResponse = Struct.assign(answered, { headers: { ratelimit: '"us
 const blockBeforePacing = Effect.gen(function* blockBeforePacing() {
   setSystemTime(START)
   const account = new CooldownStore(new FakeStorage())
-  const { client, sent } = scripted(spent, account)
+  const { client, sent } = scripted(spent, new Refusal(account))
   yield* sdk({ attempt: () => client.graphql(QUERY), waits: new WaitBudget() })
   const paced = yield* refusal(client)
   expect(paced).toContain("Wait 60 seconds")
@@ -187,7 +193,7 @@ describe("rate limit waits", () => {
   )
   test("a 429 stops the account's other connections, without a request, until it resets", () => Effect.runPromise(stopsOthers))
   test("the account's daily block is reported before a client's own shorter wait", () => Effect.runPromise(blockBeforePacing))
-  test("a connection keeps its own block when the account's can't be reached", () => Effect.runPromise(keepsOwn))
+  test("a connection's clients share its own block when the account's can't be reached", () => Effect.runPromise(keepsOwn))
   test("a change doesn't make a call wait out the daily limit", () => Effect.runPromise(changeKeepsDailyLimit))
   test("a call that would wait too long fails at once with the time to wait", () => Effect.runPromise(failsAtOnce))
   test("waits add up over a call", () => Effect.runPromise(waitsAddUp))

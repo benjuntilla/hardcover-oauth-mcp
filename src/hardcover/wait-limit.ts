@@ -130,7 +130,7 @@ const readRefusal = (response: HttpResponse): Effect.Effect<Option.Option<Wait>>
 const unreachable = (cause: Cause.Cause<never>): Effect.Effect<void> =>
   Effect.logError("[hardcover-oauth-mcp] defect: account cooldown failed:", cause)
 
-/** The limit Hardcover last refused the account for. */
+/** The limit Hardcover last refused the account for. A connection's SDK clients share one. */
 class Refusal {
   readonly #cooldown: Cooldown
   /** This connection's own copy, for when the shared one can't be reached. */
@@ -193,7 +193,7 @@ class Refusal {
 
 /** How requests are sent, and the account's block. */
 interface LimitedTransport {
-  readonly cooldown: Cooldown
+  readonly refusal: Refusal
   readonly transport: Transport
 }
 
@@ -203,10 +203,9 @@ interface LimitedTransport {
  * @returns {object} The `sleep` and `transport` options.
  */
 const waitLimited = ({
-  cooldown,
+  refusal,
   transport,
 }: LimitedTransport): { readonly sleep: (ms: number) => Promise<void>; readonly transport: Transport } => {
-  const refusal = new Refusal(cooldown)
   return {
     // The SDK knows only its own client's limits. The account's block comes first, since it can last much longer.
     sleep: (ms) =>
@@ -238,7 +237,7 @@ const waitLimited = ({
  * Application module, not a public API.
  * @internal
  */
-export { WaitBudget, waitLimited, withinBudget }
+export { Refusal, WaitBudget, waitLimited, withinBudget }
 /**
  * Application module, not a public API.
  * @internal

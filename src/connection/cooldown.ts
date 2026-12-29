@@ -17,12 +17,17 @@ type RateLimitBlock = typeof BlockSchema.Type
 
 const Stored = Schema.OptionFromUndefinedOr(BlockSchema)
 
-/** The Durable Object storage calls a cooldown makes. */
-interface CooldownStorage {
-  readonly get: (key: string) => Promise<typeof Stored.Encoded>
+/** The writes that keep a block and schedule its erasure. */
+interface CooldownWrites {
   readonly put: (key: string, value: RateLimitBlock) => Promise<void>
   readonly setAlarm: (scheduledTime: number) => Promise<void>
+}
+
+/** The Durable Object storage calls a cooldown makes. */
+interface CooldownStorage extends CooldownWrites {
+  readonly get: (key: string) => Promise<typeof Stored.Encoded>
   readonly deleteAll: () => Promise<void>
+  readonly transaction: (change: (transaction: CooldownWrites) => Promise<void>) => Promise<void>
 }
 
 /** One account's cooldown. */
@@ -66,9 +71,10 @@ class CooldownStore {
       if (Option.exists(current, (existing) => existing.until >= block.until)) {
         return
       }
-      // The alarm goes first: without a block it does nothing, but a block without one would never be erased.
-      yield* Effect.promise(() => this.#storage.setAlarm(block.until))
-      yield* Effect.promise(() => this.#storage.put(BLOCK_KEY, block))
+      // Both or neither: a block without its alarm would never be erased.
+      yield* Effect.promise(() =>
+        this.#storage.transaction((transaction) => transaction.put(BLOCK_KEY, block).then(() => transaction.setAlarm(block.until))),
+      )
     })
   }
 
@@ -96,4 +102,4 @@ export { CooldownStore }
  * Application module, not a public API.
  * @internal
  */
-export type { CooldownStorage, RateLimitBlock }
+export type { CooldownStorage, CooldownWrites, RateLimitBlock }
