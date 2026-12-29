@@ -1,4 +1,5 @@
 /** List tool definitions. Read: read:lists. Write: write:lists. */
+import { BATCH_ADVICE, BatchResult, BookIds } from "./batch.ts"
 import { Id, Json, JsonList, Limit, Offset, Privacy } from "./common.ts"
 import { Schema } from "effect"
 import { Tool } from "effect/ai"
@@ -9,11 +10,13 @@ const MAX_LIST_PAGE = 200
 const MIN_POSITION = 1
 const MIN_BOOKS = 1
 
-const Position = Schema.Int.check(Schema.isGreaterThanOrEqualTo(MIN_POSITION))
+const Position = Schema.Int.check(Schema.isGreaterThanOrEqualTo(MIN_POSITION)).annotate({
+  description: "Place on the list, from 1. Only with a single book.",
+})
 const ListId = Id("List id.")
 const BookId = Id("Book id.")
-const EditionId = Id("Edition id.")
-const BookIds = Schema.Array(BookId).check(Schema.isMinLength(MIN_BOOKS))
+const EditionId = Id("Edition id. Only with a single book.")
+const OrderedBookIds = Schema.Array(BookId).check(Schema.isMinLength(MIN_BOOKS))
 
 const ListLists = hardcoverTool({
   description: "The user's lists (including Hardcover's automatic ones such as Owned) with book counts, plus lists they follow.",
@@ -81,18 +84,20 @@ const DeleteList = hardcoverTool({
 })
 
 const AddToList = hardcoverTool({
-  description: "Adds a book (optionally a specific edition) to one of the user's lists, at the end unless a position is given.",
+  description:
+    "Adds one or more books to one of the user's lists, in the order given, at the end. A single book can have an edition and a " +
+    `position. ${BATCH_ADVICE}`,
   kind: "create",
   name: "hardcover_add_to_list",
   parameters: Schema.Struct({
-    bookId: BookId,
+    bookIds: BookIds,
     editionId: Schema.optionalKey(EditionId),
     listId: ListId,
     position: Schema.optionalKey(Position),
   }),
   scopes: ["write:lists"],
-  success: Schema.Struct({ listBook: Json }),
-  title: "Add a book to a list",
+  success: BatchResult({ listBook: Json }),
+  title: "Add books to a list",
 })
 
 const RemoveFromList = hardcoverTool({
@@ -110,7 +115,7 @@ const ReorderList = hardcoverTool({
     "Sets the order of books on one of the user's lists. Pass book ids in the new order; books left out keep their relative order after them.",
   kind: "update",
   name: "hardcover_reorder_list",
-  parameters: Schema.Struct({ bookIds: BookIds, listId: ListId }),
+  parameters: Schema.Struct({ bookIds: OrderedBookIds, listId: ListId }),
   scopes: ["write:lists", "read:lists"],
   success: Schema.Struct({ order: JsonList }),
   title: "Reorder a list",

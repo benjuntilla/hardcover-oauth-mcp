@@ -73,6 +73,15 @@ const changeLiftsLimit = Effect.gen(function* changeLiftsLimit() {
   }).not.toThrow()
 })
 
+const separateChangesKeepLimit = Effect.gen(function* separateChangesKeepLimit() {
+  const waits = new WaitBudget()
+  waits.keepLimit()
+  yield* sdk({ attempt: () => scripted(answered).client.graphql(MUTATION), waits })
+  expect(() => {
+    waits.spend({ ms: LONG_WAIT_MS, window: "burst" })
+  }).toThrow(RateLimitError)
+})
+
 const changeKeepsDailyLimit = Effect.gen(function* changeKeepsDailyLimit() {
   const waits = new WaitBudget()
   yield* sdk({ attempt: () => scripted(answered).client.graphql(MUTATION), waits })
@@ -174,5 +183,6 @@ describe("rate limit waits", () => {
   test("a call that would wait too long fails at once with the time to wait", () => Effect.runPromise(failsAtOnce))
   test("waits add up over a call", () => Effect.runPromise(waitsAddUp))
   test("a call that has changed something waits as long as it needs", () => Effect.runPromise(changeLiftsLimit))
+  test("a call that can stop between its changes doesn't wait longer after one", () => Effect.runPromise(separateChangesKeepLimit))
   test("reading does not lift the limit", () => Effect.runPromise(readKeepsLimit))
 })

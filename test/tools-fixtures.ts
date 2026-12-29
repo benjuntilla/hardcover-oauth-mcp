@@ -9,6 +9,9 @@ const JSON_NULL = Option.getOrNull(Option.none())
 const ME = 42
 /** Dune, the book most fixtures are about. */
 const DUNE_ID = 100
+const SEQUEL_ID = 101
+/** A book Hardcover doesn't have. */
+const UNKNOWN_ID = 999
 /** Edition 11 is in the Owned list. */
 const OWNED_EDITION_ID = 11
 
@@ -78,6 +81,47 @@ const insertedGoal = (variables: Schema.JsonObject): Schema.JsonObject => {
   return Struct.assign(Struct.assign(GOAL_DEFAULTS, decoded), { archived: false, id: 4 })
 }
 
+/** The reader's library: the entry's id for each book in it. */
+const LIBRARY = [
+  { bookId: DUNE_ID, id: 1 },
+  { bookId: SEQUEL_ID, id: 2 },
+]
+const Lookup = Schema.Struct({ bookIds: Schema.Array(Schema.Int) })
+
+/**
+ * The entries of the books a query names, or Dune's for any other query.
+ * @param {Schema.JsonObject} variables The query's variables.
+ * @returns {Schema.Json} The rows.
+ */
+const libraryEntries = (variables: Schema.JsonObject): Schema.Json =>
+  pipe(
+    Schema.decodeUnknownOption(Lookup)(variables),
+    Option.match({
+      onNone: () => [entry],
+      onSome: ({ bookIds }) =>
+        pipe(
+          LIBRARY,
+          Arr.filter((row) => Arr.contains(bookIds, row.bookId)),
+          Arr.map((row) => ({ book_id: row.bookId, id: row.id })),
+        ),
+    }),
+  )
+
+const ListBookObject = Schema.Struct({ object: Schema.Struct({ book_id: Schema.Int }) })
+
+/**
+ * Like Hardcover, an unknown book is an error in the payload of a 200.
+ * @param {Schema.JsonObject} variables The `insert_list_book` variables.
+ * @returns {Schema.Json} The payload.
+ */
+const insertedListBook = (variables: Schema.JsonObject): Schema.Json =>
+  pipe(
+    Schema.decodeUnknownOption(ListBookObject)(variables),
+    Option.exists(({ object }) => object.book_id === UNKNOWN_ID),
+  )
+    ? { errors: ["Book not found"], id: JSON_NULL, listBook: JSON_NULL }
+    : { id: 33, listBook: { id: 33 } }
+
 const FIXTURES: Readonly<Record<string, Fixture>> = {
   authors: () => [{ id: 1, name: "Frank Herbert" }],
   authors_by_pk: () => ({ id: 1, name: "Frank Herbert" }),
@@ -125,7 +169,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
   insert_followed_user: () => ({ error: JSON_NULL, followed_user: { id: 7, username: "friend" }, id: 1 }),
   insert_goal: (variables) => ({ errors: JSON_NULL, goal: insertedGoal(variables), id: 4 }),
   insert_list: () => ({ errors: JSON_NULL, id: 3, list: { id: 3 } }),
-  insert_list_book: () => ({ id: 33, listBook: { id: 33 } }),
+  insert_list_book: insertedListBook,
   insert_reading_journal: () => ({ errors: JSON_NULL, id: 9, readingJournal: { id: 9 } }),
   insert_user_book: () => ({ error: JSON_NULL, id: 1, userBook: entry }),
   insert_user_book_read: () => ({ error: JSON_NULL, id: 6, userBookRead: read }),
@@ -190,7 +234,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
   update_user_book: (variables) => ({ error: JSON_NULL, id: 1, userBook: Struct.assign(entry, { hasReview: keepsReview(variables) }) }),
   update_user_book_read: () => ({ error: JSON_NULL, id: 5, userBookRead: read }),
   user_book_reads_by_pk: () => Struct.assign(read, { userBook: { bookId: DUNE_ID, id: 1, user_id: ME } }),
-  user_books: () => [entry],
+  user_books: libraryEntries,
   user_books_aggregate: () => ({ aggregate: { count: 1 } }),
   user_books_by_pk: () => Struct.assign(entry, { user_book_reads: [read] }),
   user_settings: () => [{ contributor_role_lists: [] }],
@@ -208,4 +252,4 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 const fixture = (request: { readonly field: string; readonly variables: Schema.JsonObject }): Schema.Json =>
   pipe(Rec.get(FIXTURES, request.field), Option.match({ onNone: () => GENERIC_PAYLOAD, onSome: (answer) => answer(request.variables) }))
 
-export { JSON_NULL, ME, fixture }
+export { DUNE_ID, JSON_NULL, ME, SEQUEL_ID, UNKNOWN_ID, fixture }

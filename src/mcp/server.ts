@@ -23,6 +23,7 @@ const INSTRUCTIONS = [
   "to look up the GraphQL schema, then hardcover_query, hardcover_mutate, or hardcover_delete.",
   "Hardcover limits each account's requests per minute and per day, shared by all the user's apps, and every top-level GraphQL",
   "field counts as one. Before a large job, check requestsLeftToday in hardcover_me and tell the user if it may not be enough.",
+  "Tools that take bookIds change several books in one call, so pass books together instead of calling once per book.",
   "When a tool says a limit is used up, stop and wait as long as it says.",
   "Tools whose title says (Supporter) need a paid Hardcover membership; (Librarian) needs a librarian role.",
 ] as const

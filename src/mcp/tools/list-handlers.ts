@@ -2,6 +2,7 @@
 import { AddToList, CreateList, DeleteList, GetList, ListLists, RemoveFromList, ReorderList, UpdateList } from "./list-tools.ts"
 import { Array as Arr, Effect, Predicate, Struct, pipe } from "effect"
 import { call, privacySetting } from "./common.ts"
+import { distinctBooks, eachBook } from "./batch.ts"
 import { defined, isBlank } from "./sdk-fields.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
 import type { ListInput } from "@hardcover/sdk"
@@ -109,10 +110,15 @@ const INTERRUPTIONS: ReadonlySet<HardcoverError["kind"]> = new Set(["rate_limite
 
 const listHandlers = {
   hardcover_add_to_list: Effect.fn(function* addToList(params: typeof AddToList.parametersSchema.Type) {
-    const listBook = yield* call((hardcover) =>
-      hardcover.client.lists.addBook(params.listId, params.bookId, defined({ editionId: params.editionId, position: params.position })),
-    )
-    return { listBook }
+    const single = { editionId: params.editionId, position: params.position }
+    const books = yield* distinctBooks({ bookIds: params.bookIds, single })
+    return yield* eachBook({
+      bookIds: books,
+      change: (bookId) =>
+        call((hardcover) => hardcover.client.lists.addBook(params.listId, bookId, defined(single))).pipe(
+          Effect.map((listBook) => ({ listBook })),
+        ),
+    })
   }),
 
   hardcover_create_list: Effect.fn(function* createList(params: typeof CreateList.parametersSchema.Type) {

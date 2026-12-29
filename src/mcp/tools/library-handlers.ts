@@ -18,6 +18,7 @@ import type {
 } from "./library-tools.ts"
 import { Array as Arr, Effect, Option, Predicate, Struct, pipe } from "effect"
 import { call, privacySetting, readingStatus, today } from "./common.ts"
+import { distinctBooks, eachBook } from "./batch.ts"
 import type { OwnedBook } from "@hardcover/sdk"
 import { UserBookStatus } from "@hardcover/sdk"
 import type { Session } from "#src/mcp/session.ts"
@@ -74,12 +75,40 @@ const listReviews = Effect.fn(function* listReviewedBooks(params: typeof ListRev
 
 const entryFor = (bookId: number) => call((hardcover) => hardcover.client.library.forBook(bookId))
 
+const notInLibrary = (bookId: number): HardcoverError =>
+  HardcoverError.make({ kind: "not_found", message: `Book ${bookId} is not in your library.` })
+
 const requireEntry = (bookId: number) =>
   entryFor(bookId).pipe(
-    Effect.filterOrElse(Predicate.isNotNull, () =>
-      HardcoverError.make({ kind: "not_found", message: `Book ${bookId} is not in your library.` }),
-    ),
+    Effect.filterOrElse(Predicate.isNotNull, () => notInLibrary(bookId)),
     Effect.map((entry) => entry),
+  )
+
+const ENTRY_IDS_QUERY = `query EntryIds($userId: Int!, $bookIds: [Int!]!) {
+  user_books(where: {user_id: {_eq: $userId}, book_id: {_in: $bookIds}}) { id book_id }
+}`
+
+/**
+ * Looks up several books' library entries with one request.
+ * @param {ReadonlyArray<number>} bookIds The books.
+ * @returns {Effect.Effect<ReadonlyMap<number, number>, HardcoverError, Session>} Entry ids by book id, for the books in the library.
+ */
+const entryIds = (bookIds: ReadonlyArray<number>): Effect.Effect<ReadonlyMap<number, number>, HardcoverError, Session> =>
+  call((hardcover) =>
+    hardcover.client.graphql<{ user_books: ReadonlyArray<{ book_id: number; id: number }> }>(ENTRY_IDS_QUERY, {
+      bookIds,
+      userId: hardcover.userId,
+    }),
+  ).pipe(
+    Effect.map(
+      ({ user_books: rows }) =>
+        new Map(
+          pipe(
+            rows,
+            Arr.map((row) => [row.book_id, row.id] as const),
+          ),
+        ),
+    ),
   )
 
 const getEntry = Effect.fn(function* getLibraryEntry(params: typeof GetEntry.parametersSchema.Type) {
@@ -87,12 +116,19 @@ const getEntry = Effect.fn(function* getLibraryEntry(params: typeof GetEntry.par
 })
 
 const setStatus = Effect.fn(function* setReadingStatus(params: typeof SetStatus.parametersSchema.Type) {
-  const existing = yield* entryFor(params.bookId)
+  const books = yield* distinctBooks({ bookIds: params.bookIds, single: { editionId: params.editionId } })
   const patch = defined({ editionId: params.editionId, privacy: privacySetting(params.privacy), status: readingStatus(params.status) })
-  const entry = Predicate.isNull(existing)
-    ? yield* call((hardcover) => hardcover.client.library.add(params.bookId, patch))
-    : yield* call((hardcover) => hardcover.client.library.update(existing.id, patch))
-  return { added: Predicate.isNull(existing), entry }
+  const existing = yield* entryIds(books)
+  return yield* eachBook({
+    bookIds: books,
+    change: (bookId) => {
+      const entryId = existing.get(bookId)
+      const added = Predicate.isUndefined(entryId)
+      return call((hardcover) =>
+        added ? hardcover.client.library.add(bookId, patch) : hardcover.client.library.update(entryId, patch),
+      ).pipe(Effect.map((entry) => ({ added, entry })))
+    },
+  })
 })
 
 const rateBook = Effect.fn(function* rateLibraryBook(params: typeof RateBook.parametersSchema.Type) {
@@ -163,9 +199,17 @@ const updateLibraryEntry = Effect.fn(function* editLibraryEntry(params: typeof U
 })
 
 const removeFromLibrary = Effect.fn(function* deleteLibraryEntry(params: typeof RemoveFromLibrary.parametersSchema.Type) {
-  const existing = yield* requireEntry(params.bookId)
-  yield* call((hardcover) => hardcover.client.library.remove(existing.id))
-  return { removed: true, userBookId: existing.id }
+  const books = Arr.dedupe(params.bookIds)
+  const existing = yield* entryIds(books)
+  return yield* eachBook({
+    bookIds: books,
+    change: (bookId) => {
+      const userBookId = existing.get(bookId)
+      return Predicate.isUndefined(userBookId)
+        ? notInLibrary(bookId)
+        : call((hardcover) => hardcover.client.library.remove(userBookId)).pipe(Effect.as({ userBookId }))
+    },
+  })
 })
 
 const readingEntry = (bookId: number, editionId: number | undefined) =>

@@ -3,7 +3,7 @@
  * real Effect MCP server over a session whose Hardcover client is the
  * schema-validating fake.
  */
-import { Array as Arr, Context, Effect, Layer, Option, Schema, String as Str, Struct } from "effect"
+import { Array as Arr, Context, Effect, Layer, Option, Schema, String as Str, Struct, pipe } from "effect"
 import type { GraphQLCall } from "#test/tools-fake.ts"
 import { HardcoverClient } from "@hardcover/sdk"
 import type { HardcoverClientOptions } from "@hardcover/sdk"
@@ -42,6 +42,15 @@ const HttpReply = Schema.Struct({
 })
 const OK = 200
 
+/** An answer Hardcover gives instead of making a change. */
+interface Refusal {
+  /** How many changes succeed first. */
+  readonly after: number
+  readonly body: Schema.JsonObject
+  readonly headers: Readonly<Record<string, string>>
+  readonly status: number
+}
+
 /**
  * The SDK sees a GraphQL error body when the fake rejects the document.
  * @param {{ readonly message: string }} error The rejection.
@@ -54,11 +63,13 @@ const failure = (error: { readonly message: string }): Effect.Effect<typeof Http
  * The harness for a connection, disposing its handler with the runtime.
  * @param {object} options The connection.
  * @param {Readonly<Record<string, string>>} options.headers What Hardcover sends with every answer, such as its rate limits.
+ * @param {Refusal} options.refusal What Hardcover answers changes with from some point on, if it does.
  * @param {ReadonlySet<string>} options.scopes The scopes on the connection.
  * @returns {Layer.Layer<ToolHarness>} The harness layer.
  */
 const toolHarness = (options: {
   readonly headers: Readonly<Record<string, string>>
+  readonly refusal?: Refusal
   readonly scopes: ReadonlySet<string>
 }): Layer.Layer<ToolHarness> =>
   Layer.effect(
@@ -77,6 +88,18 @@ const toolHarness = (options: {
               const kind = Str.trimStart(document.query)
               const sent = { mutation: Str.startsWith("mutation")(kind) }
               const data = yield* fake.graphql(document, sent)
+              const calls = yield* fake.calls
+              const changes = pipe(
+                calls,
+                Arr.filter((call) => pipe(call.query, Str.trimStart, Str.startsWith("mutation"))),
+              )
+              const refusal = pipe(
+                Option.fromNullishOr(options.refusal),
+                Option.filter(({ after }) => sent.mutation && changes.length > after),
+              )
+              if (Option.isSome(refusal)) {
+                return Struct.pick(refusal.value, ["body", "headers", "status"])
+              }
               const reply = { body: { data }, headers: options.headers, status: OK }
               return reply
             }).pipe(Effect.catch(failure), Effect.flatMap(encode)),
@@ -144,4 +167,4 @@ const clearCalls: Effect.Effect<void, never, ToolHarness> = ToolHarness.pipe(
 )
 
 export { MCP_ORIGIN, clearCalls, firstSent, post, sent, toolHarness }
-export type { ToolHarness }
+export type { Refusal, ToolHarness }
