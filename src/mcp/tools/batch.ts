@@ -20,6 +20,13 @@ const NEXT = 1
 /** Refusals that hold for every book. Hardcover made no change, and more requests could get the server banned. */
 const REFUSALS: ReadonlySet<HardcoverError["kind"]> = new Set(["forbidden", "rate_limited", "reauth"])
 
+/**
+ * Failures the next book would likely share. A timeout takes about half a minute, so a second one would outlast the
+ * client's patience. `unavailable` covers server errors and answers this server doesn't recognise. The change that
+ * failed may still have been made.
+ */
+const OUTAGES: ReadonlySet<HardcoverError["kind"]> = new Set(["timeout", "unavailable"])
+
 const BookIds = Schema.Array(Id("Book id."))
   .check(Schema.isMinLength(MIN_BOOKS), Schema.isMaxLength(MAX_BOOKS))
   .annotate({ description: `Book ids, up to ${MAX_BOOKS}. Pass books together rather than one per call.` })
@@ -61,8 +68,8 @@ interface Outcome<Done> {
 }
 
 /**
- * Changes books one after another. A failure is reported for its book and the rest go on, except that a refusal or a
- * timeout ends the batch. A refusal of the first book fails the whole call, since there is nothing else to report.
+ * Changes books one after another. A failure is reported for its book and the rest go on, except that a refusal or an
+ * outage ends the batch. A refusal of the first book fails the whole call, since there is nothing else to report.
  * @param {object} options The books and the change.
  * @param {ReadonlyArray<number>} options.bookIds The books, without duplicates.
  * @param {Function} options.change Changes one book.
@@ -89,8 +96,7 @@ const eachBook = <Done extends object>(options: {
           return yield* failure
         }
         failed.push({ bookId, error: failure.message })
-        // Each timeout takes about half a minute, so a second one would outlast the client's patience.
-        if (refused || failure.kind === "timeout") {
+        if (refused || OUTAGES.has(failure.kind)) {
           return { done, failed, notTried: pipe(bookIds, Arr.drop(index + NEXT)) }
         }
       }

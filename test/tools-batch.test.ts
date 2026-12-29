@@ -20,6 +20,7 @@ const LIMITED = 429
 const UNAUTHORIZED = 401
 const FORBIDDEN = 403
 const TIMED_OUT = 408
+const UNAVAILABLE = 503
 
 const scopes = new Set(SUPPORTED_SCOPES)
 const runtime = ManagedRuntime.make(toolHarness({ headers: {}, scopes }))
@@ -224,4 +225,6 @@ describe("several books in one call", () => {
   test("a refusal doesn't hide an earlier book's failure", () =>
     against({ after: NO_REQUESTS, body: {}, headers: {}, status: UNAUTHORIZED }, keepsEarlierFailure))
   test("a timeout stops the rest", () => against({ after: ONE_CHANGE, body: {}, headers: {}, status: TIMED_OUT }, stopsMidway("HTTP 408")))
+  test("a server error stops the rest", () =>
+    against({ after: ONE_CHANGE, body: {}, headers: {}, status: UNAVAILABLE }, stopsMidway("HTTP 503")))
 })
