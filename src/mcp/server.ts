@@ -4,7 +4,7 @@
  * 2025 revisions. Each `HardcoverConnection` Durable Object runs one for its
  * connection, so 2025 sessions live in that object's memory.
  */
-import { Array as Arr, Effect, ErrorReporter, Layer, Logger, Option, Record as Rec, Scheduler, pipe } from "effect"
+import { Array as Arr, Effect, ErrorReporter, Layer, Logger, Option, Predicate, Record as Rec, Scheduler, pipe } from "effect"
 import { HardcoverToolkit, HardcoverToolkitLive } from "#src/mcp/toolkit.ts"
 import { HttpRouter, HttpServer } from "effect/http"
 import { McpProtocol, McpSchema, McpServer, Toolkit } from "effect/ai"
@@ -80,12 +80,15 @@ const toolAllowed = (options: { readonly policy: ToolPolicy; readonly granted: R
 /**
  * Defects (bugs, Hardcover responses the code doesn't understand) are the only
  * failures logged, so they show up in Workers Issues. Expected failures reach
- * the agent as tool errors instead. The message and stack carry no request data.
+ * the agent as tool errors instead, and calling a method the server doesn't have
+ * is the client's mistake. The message and stack carry no request data.
  */
 const ReportDefects = Layer.mergeAll(
   ErrorReporter.layer([
     ErrorReporter.make(({ error }) => {
-      Effect.runFork(Effect.logError("[hardcover-oauth-mcp] defect:", error))
+      if (!Predicate.hasProperty(error, "code") || error.code !== McpSchema.METHOD_NOT_FOUND_ERROR_CODE) {
+        Effect.runFork(Effect.logError("[hardcover-oauth-mcp] defect:", error))
+      }
     }),
   ]),
   Logger.layer([]),
@@ -127,6 +130,9 @@ const makeMcpHandler = (options: {
     Layer.provideMerge(
       McpServer.layerHttp({
         allowSessionTermination: true,
+        // A connection's tool list never changes, and a client listening for changes would keep its Durable Object
+        // running the whole time.
+        allowSubscriptions: false,
         icons: serverIcons,
         instructions: SERVER_INFO.instructions,
         name: SERVER_INFO.name,

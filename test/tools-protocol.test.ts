@@ -8,12 +8,14 @@ import { MCP_ORIGIN, post, toolHarness } from "#test/tools-harness.ts"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { ToolHarness } from "#test/tools-harness.ts"
 
+const CURRENT_PROTOCOL = "2026-07-28"
 const SESSION_PROTOCOL = "2025-06-18"
 const ICONS_PROTOCOL = "2025-11-25"
 const SITE_PUBLIC = new URL("../site/public", import.meta.url).pathname
 const REGISTRY_ENTRY = new URL("../server.json", import.meta.url).pathname
 const ACCEPTED = 202
 const NOT_FOUND = 404
+const METHOD_NOT_FOUND = -32_601
 const DATA_PREFIX = "data:"
 const JSON_START = "{"
 const JSON_NULL_TEXT = "null"
@@ -35,6 +37,9 @@ const RegistryEntry = Schema.Struct({
 })
 const IconsMessage = Schema.fromJsonString(Schema.Struct({ result: Schema.Struct({ serverInfo: ServerInfo }) }))
 const ToolListMessage = Schema.fromJsonString(Schema.Struct({ result: ToolList }))
+const Discovered = Schema.Struct({ capabilities: Schema.Struct({ tools: Schema.Struct({ listChanged: Schema.Boolean }) }) })
+const DiscoverMessage = Schema.fromJsonString(Schema.Struct({ result: Discovered }))
+const ErrorMessage = Schema.fromJsonString(Schema.Struct({ error: Schema.Struct({ code: Schema.Int }) }))
 const ToolCallMessage = Schema.fromJsonString(Schema.Struct({ result: ToolCalled }))
 
 type SessionHeaders = Readonly<Record<string, string>>
@@ -174,6 +179,38 @@ const servesIcons = Effect.gen(function* servesIcons() {
   })
 })
 
+/**
+ * One request over the sessionless 2026-07-28 revision.
+ * @param {string} method The JSON-RPC method.
+ * @param {Schema.JsonObject} params Its params; `_meta` is added.
+ * @returns {Effect.Effect<Response, Schema.SchemaError, ToolHarness>} The handler's response.
+ */
+const currentRequest = (method: string, params: Schema.JsonObject): Effect.Effect<Response, Schema.SchemaError, ToolHarness> =>
+  post({
+    body: {
+      id: 1,
+      jsonrpc: "2.0",
+      method,
+      params: Struct.assign(params, {
+        _meta: {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+          "io.modelcontextprotocol/protocolVersion": CURRENT_PROTOCOL,
+        },
+      }),
+    },
+    headers: { "mcp-method": method, "mcp-protocol-version": CURRENT_PROTOCOL },
+  })
+
+const refusesSubscriptions = Effect.gen(function* refusesSubscriptions() {
+  const discovery = yield* currentRequest("server/discover", {})
+  const discovered = yield* messageText(discovery).pipe(Effect.flatMap(Schema.decodeEffect(DiscoverMessage)))
+  expect(discovered.result.capabilities.tools.listChanged).toBe(false)
+  const listen = yield* currentRequest("subscriptions/listen", { notifications: { toolsListChanged: true } })
+  const refused = yield* messageText(listen).pipe(Effect.flatMap(Schema.decodeEffect(ErrorMessage)))
+  expect(refused.error.code).toBe(METHOD_NOT_FOUND)
+})
+
 const sessionFlow = Effect.gen(function* sessionFlow() {
   const inSession = yield* initialize
   yield* listsScopedTools(inSession)
@@ -186,6 +223,8 @@ describe("protocol", () => {
   afterAll(() => runtime.dispose())
 
   test("2025-06-18 clients get a session, and only the tools their scopes allow", () => runtime.runPromise(sessionFlow))
+
+  test("2026-07-28 clients are told there are no change notifications to listen for", () => runtime.runPromise(refusesSubscriptions))
 
   test("2025-11-25 clients get icons that the site serves from the server's own origin, matching server.json", () =>
     runtime.runPromise(servesIcons))
