@@ -222,16 +222,19 @@ const missingType = (key: string): HardcoverError => {
 }
 
 const run = (
-  expect: "query" | "mutation",
-  allow: "reads" | "writes" | "deletes" | "catalog",
+  tool: Readonly<{
+    allow: "reads" | "writes" | "deletes" | "catalog"
+    expect: "query" | "mutation"
+    tool: string
+  }>,
 ): ((params: typeof DocumentParams.Type) => Effect.Effect<Readonly<{ data: Schema.JsonObject }>, HardcoverError, Session>) =>
   Effect.fn(function* runOperation(params: typeof DocumentParams.Type) {
-    return yield* runDocument({ allow, expect, params })
+    return yield* runDocument(Struct.assign(tool, { params }))
   })
 
 const genericHandlers = {
-  hardcover_catalog_edit: run("mutation", "catalog"),
-  hardcover_delete: run("mutation", "deletes"),
+  hardcover_catalog_edit: run({ allow: "catalog", expect: "mutation", tool: CatalogEdit.name }),
+  hardcover_delete: run({ allow: "deletes", expect: "mutation", tool: Delete.name }),
   hardcover_describe_type: Effect.fn(function* describeType(params: typeof DescribeParams.Type) {
     const key = namedType(Str.trim(params.name))
     const type = Option.fromNullishOr(TYPES[key])
@@ -260,8 +263,8 @@ const genericHandlers = {
       total: Arr.length(names),
     }
   }),
-  hardcover_mutate: run("mutation", "writes"),
-  hardcover_query: run("query", "reads"),
+  hardcover_mutate: run({ allow: "writes", expect: "mutation", tool: Mutate.name }),
+  hardcover_query: run({ allow: "reads", expect: "query", tool: Query.name }),
 }
 
 const GraphQLToolkit = Toolkit.make(FindOperations, DescribeType, Query, Mutate, Delete, CatalogEdit)
