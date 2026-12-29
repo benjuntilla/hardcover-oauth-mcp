@@ -1,5 +1,5 @@
 /** An account's cooldown storage: it keeps the block that lasts longest, and erases it once it has passed. */
-import { Effect, Option } from "effect"
+import { Effect, Exit, Option } from "effect"
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
 import { CooldownStore } from "#src/connection/cooldown.ts"
 import { FakeStorage } from "#test/fake-storage.ts"
@@ -35,6 +35,14 @@ const erasure = Effect.gen(function* erasure() {
   expect([...storage.entries.values()]).toEqual([])
 })
 
+const alarmFirst = Effect.gen(function* alarmFirst() {
+  setSystemTime(START)
+  const storage = Object.assign(new FakeStorage(), { setAlarm: () => Promise.reject(new Error("no alarm")) })
+  const exit = yield* Effect.exit(new CooldownStore(storage).record(SHORT))
+  expect(Exit.isFailure(exit)).toBe(true)
+  expect([...storage.entries.values()]).toEqual([])
+})
+
 describe("cooldown storage", () => {
   afterEach(() => {
     setSystemTime()
@@ -42,4 +50,5 @@ describe("cooldown storage", () => {
 
   test("keeps the block that lasts longest", () => Effect.runPromise(longestBlock))
   test("erases a block only once it has passed", () => Effect.runPromise(erasure))
+  test("keeps no block that it can't schedule the erasure of", () => Effect.runPromise(alarmFirst))
 })
