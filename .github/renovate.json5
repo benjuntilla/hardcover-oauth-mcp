@@ -13,6 +13,9 @@
   },
   packageRules: [
     { matchManagers: ["bun"], matchUpdateTypes: ["minor", "patch"], groupName: "bun" },
+    // `@effect/tsgo` runs oxlint and supports only certain versions of it, so a new oxlint often has to wait for a new tsgo.
+    // Together in their own PR, they don't hold up the other updates: its checks fail until the two versions fit.
+    { matchManagers: ["bun"], matchPackageNames: ["oxlint", "@effect/tsgo"], groupName: "oxlint" },
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "GitHub Actions" },
     { matchManagers: ["mise"], matchUpdateTypes: ["minor", "patch"], groupName: "mise tools" },
   ],
