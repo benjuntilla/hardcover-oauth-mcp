@@ -9,6 +9,10 @@ hk = "2.15.0"
 vale = "3.30.0"
 zizmor = "1.33.1"
 
+[env]
+# Git hooks print nothing when they pass. A failing check still prints its output.
+HK_QUIET = "1"
+
 # After `mise install`, install dependencies too, so setup is one command.
 [hooks]
 postinstall = { task = "install" }
