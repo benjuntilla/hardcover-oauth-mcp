@@ -6,7 +6,15 @@ const config: KnipConfig = {
   // `bun check` is Bun's built-in type checker (Bun 1.4.3); knip reads it as a missing `check` binary.
   ignoreBinaries: ["check"],
   // The brand script reads these packages' font files through import.meta.resolve, which knip doesn't follow.
-  ignoreDependencies: ["@effect/language-service", "@ibm/plex-mono", "charter-webfont", "cloudflare", "hersheytext"],
+  // Nor does it read `contentMappers` in tsconfig.site.json, which names the Astro one.
+  ignoreDependencies: [
+    "@astrojs/ts-content-mapper",
+    "@effect/language-service",
+    "@ibm/plex-mono",
+    "charter-webfont",
+    "cloudflare",
+    "hersheytext",
+  ],
   project: ["*.ts", "src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "site/**/*.{astro,ts}"],
 }
 

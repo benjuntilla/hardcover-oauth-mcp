@@ -1,0 +1,12 @@
+{
+  // The site's own project, for `.astro` files: Astro's types would replace the Worker's `Request` in tsconfig.json.
+  // It is not site/tsconfig.json because oxlint would load it for site/routes.ts, and oxlint refuses content mappers.
+  "extends": "./tsconfig.json",
+  "include": ["site/**/*.astro", "site/**/*.ts"],
+  // Lets the type checker read `.astro` files. It runs code from node_modules, so it needs `--runExternalCode`.
+  "contentMappers": [{ "package": "@astrojs/ts-content-mapper", "extensions": [".astro"] }],
+  "compilerOptions": {
+    "jsx": "preserve",
+    "types": ["astro/client"]
+  }
+}
