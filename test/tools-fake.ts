@@ -24,12 +24,14 @@ interface FakeHardcover {
   readonly graphql: ExecuteGraphQL
 }
 
-const SCHEMA_FILE = new URL("fixtures/hardcover-schema.graphql", import.meta.url)
+const SCHEMA_FILES = ["hardcover-schema.graphql", "hardcover-schema-additions.graphql"] as const
 
-/** Hardcover's published schema, from the fixture `scripts/sync-schema.ts` keeps current. */
-const loadSchema: Effect.Effect<GraphQLSchema> = Effect.promise(() => Bun.file(SCHEMA_FILE).text()).pipe(
-  Effect.map((sdl) => buildSchema(sdl, { assumeValidSDL: true })),
-)
+/** Hardcover's published schema, from the fixture `scripts/sync-schema.ts` keeps current, and what its docs don't list yet. */
+const loadSchema: Effect.Effect<GraphQLSchema> = Effect.forEach(
+  SCHEMA_FILES,
+  (file) => Effect.promise(() => Bun.file(new URL(`fixtures/${file}`, import.meta.url)).text()),
+  { concurrency: "unbounded" },
+).pipe(Effect.map((sdl) => buildSchema(pipe(sdl, Arr.join("\n")), { assumeValidSDL: true })))
 
 const isOperation = (definition: { readonly kind: string }): definition is OperationDefinitionNode =>
   definition.kind === Kind.OPERATION_DEFINITION

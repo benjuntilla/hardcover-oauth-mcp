@@ -1,8 +1,16 @@
 /** Handlers for the catalog tools, through the SDK's books, authors, series, and search resources. */
 import { Array as Arr, Effect, Option, Predicate, String as Str, Struct, pipe } from "effect"
 import { CreateVibe, ListVibes, vibeHandlers } from "./vibes.ts"
-import { DEFAULT_AUTHOR_BOOKS, DEFAULT_EDITIONS, DEFAULT_PER_PAGE, DEFAULT_SIMILAR, DEFAULT_TRENDING, MIN_PAGE } from "./catalog-fields.ts"
-import { GetAuthor, GetBook, GetEditions, GetSeries, Search, Similar, Trending } from "./catalog-tools.ts"
+import {
+  DEFAULT_AUTHOR_BOOKS,
+  DEFAULT_EDITIONS,
+  DEFAULT_GROWING,
+  DEFAULT_PER_PAGE,
+  DEFAULT_SIMILAR,
+  DEFAULT_TRENDING,
+  MIN_PAGE,
+} from "./catalog-fields.ts"
+import { FastestGrowing, GetAuthor, GetBook, GetEditions, GetSeries, Search, Similar, Trending } from "./catalog-tools.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
 import { Toolkit } from "effect/ai"
 import { call } from "./common.ts"
@@ -156,6 +164,19 @@ const trending = Effect.fn(function* trendingBooks(params: typeof Trending.param
   return { books: page.items }
 })
 
+const fastestGrowing = Effect.fn(function* fastestGrowingBooks(params: typeof FastestGrowing.parametersSchema.Type) {
+  const page = yield* call((hardcover) =>
+    hardcover.client.books.growth({
+      limit: params.limit ?? DEFAULT_GROWING,
+      offset: params.offset ?? FIRST_OFFSET,
+      window: params.period ?? "week",
+    }),
+  )
+  // The daily history has up to a year of counts per book; the start and current counts already sum it up.
+  const books = pipe(page.items, Arr.map(Struct.omit(["history"])))
+  return { asOf: page.asOf, books, hasMore: page.hasMore, since: page.since }
+})
+
 const similar = Effect.fn(function* similarBooks(params: typeof Similar.parametersSchema.Type) {
   const page = yield* call((hardcover) =>
     hardcover.client.books.similar(params.bookId, { limit: params.limit ?? DEFAULT_SIMILAR, offset: params.offset ?? FIRST_OFFSET }),
@@ -169,6 +190,7 @@ const similar = Effect.fn(function* similarBooks(params: typeof Similar.paramete
 })
 
 const catalogHandlers = {
+  hardcover_fastest_growing_books: fastestGrowing,
   hardcover_get_author: getAuthor,
   hardcover_get_book: getBook,
   hardcover_get_editions: getEditions,
@@ -178,7 +200,18 @@ const catalogHandlers = {
   hardcover_trending_books: trending,
 }
 
-const DiscoveryToolkit = Toolkit.make(Search, GetBook, GetEditions, GetAuthor, GetSeries, Trending, Similar, ListVibes, CreateVibe)
+const DiscoveryToolkit = Toolkit.make(
+  Search,
+  GetBook,
+  GetEditions,
+  GetAuthor,
+  GetSeries,
+  Trending,
+  FastestGrowing,
+  Similar,
+  ListVibes,
+  CreateVibe,
+)
 const DiscoveryToolkitLive = DiscoveryToolkit.toLayer(Struct.assign(catalogHandlers, vibeHandlers))
 
 /**

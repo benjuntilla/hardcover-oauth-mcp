@@ -2,11 +2,13 @@
 import {
   DEFAULT_AUTHOR_BOOKS,
   DEFAULT_EDITIONS,
+  DEFAULT_GROWING,
   DEFAULT_PER_PAGE,
   DEFAULT_SIMILAR,
   DEFAULT_TRENDING,
   MAX_AUTHOR_BOOKS,
   MAX_EDITIONS,
+  MAX_GROWING,
   MAX_PER_PAGE,
   MAX_SIMILAR,
   MAX_TRENDING,
@@ -18,8 +20,10 @@ import { hardcoverTool } from "#src/mcp/define.ts"
 
 const SEARCH_TYPES = ["book", "author", "series", "list", "prompt", "user", "character", "publisher"] as const
 
+const GROWTH_PERIODS = ["week", "month", "year"] as const
 const TRENDING_PERIODS = ["week", "month", "three_month", "one_year", "all"] as const
 const SearchType = Schema.Literals(SEARCH_TYPES).annotate({ description: "What to search (default book)." })
+const GrowthPeriod = Schema.Literals(GROWTH_PERIODS).annotate({ description: "Default week." })
 const TrendingPeriod = Schema.Literals(TRENDING_PERIODS).annotate({ description: "Default month." })
 const ISBN_PATTERN = /^[0-9Xx\-]{10,17}$/v
 
@@ -141,8 +145,29 @@ const Trending = hardcoverTool({
   title: "Trending books",
 })
 
+const FastestGrowing = hardcoverTool({
+  description:
+    "Books gaining readers fastest on Hardcover over the last week, month, or year, ranked by Hardcover. Each has the readers gained " +
+    "and the counts at the start and now. since and asOf are the days the ranking covers.",
+  kind: "read",
+  name: "hardcover_fastest_growing_books",
+  parameters: Schema.Struct({
+    limit: Limit({ fallback: DEFAULT_GROWING, max: MAX_GROWING }),
+    offset: Offset,
+    period: Schema.optionalKey(GrowthPeriod),
+  }),
+  scopes: ["read:catalog"],
+  success: Schema.Struct({
+    asOf: Schema.NullOr(Schema.String),
+    books: JsonList,
+    hasMore: Schema.Boolean,
+    since: Schema.NullOr(Schema.String),
+  }),
+  title: "Fastest growing books",
+})
+
 /**
  * Application module, not a public API.
  * @internal
  */
-export { GetAuthor, GetBook, GetEditions, GetSeries, Search, Similar, Trending }
+export { FastestGrowing, GetAuthor, GetBook, GetEditions, GetSeries, Search, Similar, Trending }
