@@ -6,16 +6,18 @@ import { Array as Arr, Effect, Option, Order, pipe } from "effect"
 import type { AccessTokenResult } from "#src/connection/durable-object.ts"
 import type { ConnectionState } from "#src/connection/state.ts"
 import type { ConnectionStore } from "#src/connection/storage.ts"
+import type { Env } from "#src/env.ts"
 import type { ForwardedGrant } from "#src/connection/grant.ts"
 import type { McpHandler } from "#src/mcp/server.ts"
 import { REVOKED_MESSAGE } from "#src/connection/state.ts"
+import { accountCooldown } from "#src/connection/account.ts"
 import { makeHardcover } from "#src/hardcover/sdk.ts"
 import { makeMcpHandler } from "#src/mcp/server.ts"
 import { reauthorize } from "#src/mcp/jsonrpc.ts"
 
-/** Where the executors send documents, and how they get tokens. */
+/** The Worker bindings, and how the executors get tokens. */
 interface ServerOptions {
-  readonly url: string
+  readonly env: Env
   readonly accessToken: (rejected?: string) => Promise<AccessTokenResult>
 }
 
@@ -27,7 +29,7 @@ class McpServers {
 
   /**
    * Servers for one connection.
-   * @param {ServerOptions} options The GraphQL endpoint and the connection's token source.
+   * @param {ServerOptions} options The Worker bindings and the connection's token source.
    */
   public constructor(options: ServerOptions) {
     this.#options = options
@@ -61,8 +63,10 @@ class McpServers {
   #serverFor(grant: ForwardedGrant, state: ConnectionState, origin: string): McpHandler {
     const key = pipe(grant.scopes, Arr.sortBy(Order.String), Arr.prepend(origin), Arr.join(" "))
     return Option.getOrElse(Option.fromNullishOr(this.#servers.get(key)), () => {
+      const { accessToken, env } = this.#options
+      const cooldown = accountCooldown({ env, hcUserId: state.hcUserId })
       const session = {
-        hardcover: makeHardcover({ source: this.#options, userId: state.hcUserId }),
+        hardcover: makeHardcover({ source: { accessToken, cooldown, url: env.HARDCOVER_GRAPHQL_URL }, userId: state.hcUserId }),
         hcUserId: state.hcUserId,
         librarianRoles: grant.librarianRoles,
         scopes: new Set(grant.scopes),

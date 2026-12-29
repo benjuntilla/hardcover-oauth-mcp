@@ -9,9 +9,13 @@ const EMPTY_LENGTH = 0
 const NOT_FOUND = 404
 const OK = 200
 const REDIRECT = 302
+const TOO_MANY_REQUESTS = 429
 const UNAUTHORIZED = 401
 
 const json = (options: Readonly<{ body: unknown; status: number }>): Response => Response.json(options.body, { status: options.status })
+
+const limited = (seconds: number): Response =>
+  Response.json({ error: "Too Many Requests" }, { headers: { "retry-after": `${seconds}` }, status: TOO_MANY_REQUESTS })
 
 const text = (options: Readonly<{ body: string; status: number }>): Response => new Response(options.body, { status: options.status })
 
@@ -34,4 +38,4 @@ const present = (value: string): boolean => value.length > EMPTY_LENGTH
  * Application module, not a public API.
  * @internal
  */
-export { BAD_REQUEST, NOT_FOUND, OK, UNAUTHORIZED, empty, formFields, json, parameterOrEmpty, present, redirect, text }
+export { BAD_REQUEST, NOT_FOUND, OK, UNAUTHORIZED, empty, formFields, json, limited, parameterOrEmpty, present, redirect, text }

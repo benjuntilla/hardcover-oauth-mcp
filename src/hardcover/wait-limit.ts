@@ -8,13 +8,16 @@
  * Once a call has changed something it may wait as long as it needs. A change made of several requests, such as
  * reordering a list, would otherwise be left half done. The daily limit is the exception, since it can take hours.
  *
- * After a 429, a connection sends nothing more until the limit it names has reset. The SDK alone would send a request
- * for every later call and be refused each time.
+ * After a 429, no connection of the account sends anything more until the limit it names has reset. The SDK alone would
+ * send a request for every later call. Hardcover bans the IP address of clients that do that, and this server's users
+ * all share Cloudflare's.
  */
 import { Clock, Duration, Effect, Option, Schema, String as Str, pipe } from "effect"
 import { HardcoverClient, RateLimitError } from "@hardcover/sdk"
 import type { HttpResponse, Transport } from "@hardcover/sdk"
 import { AsyncLocalStorage } from "node:async_hooks"
+import type { Cause } from "effect"
+import type { RateLimitBlock } from "#src/connection/cooldown.ts"
 
 const MAX_WAIT_MS = 10_000
 const MS_PER_SECOND = 1000
@@ -39,6 +42,12 @@ const isMutation = (body: string): boolean =>
 interface Wait {
   readonly ms: number
   readonly window: RateLimitError["window"]
+}
+
+/** An account's rate-limit block, shared by its connections. Failing to reach it is a defect. */
+interface Cooldown {
+  readonly current: () => Effect.Effect<Option.Option<RateLimitBlock>>
+  readonly record: (block: RateLimitBlock) => Effect.Effect<void>
 }
 
 /** What one tool call has waited so far, and whether it has changed anything. */
@@ -118,26 +127,43 @@ const readRefusal = (response: HttpResponse): Effect.Effect<Option.Option<Wait>>
   return Effect.promise(() => reader.graphql("query { __typename }").then(() => Option.none(), waitAsked))
 }
 
-/** The limit Hardcover last refused a connection for. */
+const unreachable = (cause: Cause.Cause<never>): Effect.Effect<void> =>
+  Effect.logError("[hardcover-oauth-mcp] defect: account cooldown failed:", cause)
+
+/** The limit Hardcover last refused the account for. */
 class Refusal {
-  #until = NO_WAIT
-  #window: Wait["window"] = "burst"
+  readonly #cooldown: Cooldown
+  /** This connection's own copy, for when the shared one can't be reached. */
+  #known: RateLimitBlock = { until: NO_WAIT, window: "burst" }
+
+  /**
+   * The refusals of one connection.
+   * @param {Cooldown} cooldown The block the account's connections share.
+   */
+  public constructor(cooldown: Cooldown) {
+    this.#cooldown = cooldown
+  }
 
   /**
    * Holds a request back until the limit has reset.
    * @returns {Effect.Effect<void>} Done once it has. Dies with a `RateLimitError` when that takes too long.
    */
   public clear(): Effect.Effect<void> {
-    return Effect.flatMap(Clock.currentTimeMillis, (now) =>
-      this.#until > now
-        ? // Another call may have been refused in the meantime.
-          Effect.flatMap(pause({ ms: this.#until - now, window: this.#window }), () => this.clear())
-        : Effect.void,
-    )
+    return Effect.gen({ self: this }, function* waitForLimit() {
+      const shared = yield* this.#cooldown.current().pipe(Effect.catchCause((cause) => Effect.as(unreachable(cause), Option.none())))
+      this.#keep(shared)
+      const now = yield* Clock.currentTimeMillis
+      const { until, window } = this.#known
+      if (until > now) {
+        yield* pause({ ms: until - now, window })
+        // Another call may have been refused in the meantime.
+        yield* this.clear()
+      }
+    })
   }
 
   /**
-   * Remembers a 429, unless the limit already known takes longer to reset.
+   * Remembers a 429 for all the account's connections.
    * @param {HttpResponse} response The 429.
    * @returns {Effect.Effect<void>} Done once remembered.
    */
@@ -145,21 +171,42 @@ class Refusal {
     return Effect.gen({ self: this }, function* recordRefusal() {
       const wait = yield* readRefusal(response)
       const now = yield* Clock.currentTimeMillis
-      if (Option.isSome(wait) && now + wait.value.ms > this.#until) {
-        this.#until = now + wait.value.ms
-        this.#window = wait.value.window
-      }
+      const block = Option.map(wait, ({ ms, window }): RateLimitBlock => ({ until: now + ms, window }))
+      this.#keep(block)
+      yield* Option.match(block, {
+        onNone: () => Effect.void,
+        onSome: (known) => this.#cooldown.record(known).pipe(Effect.catchCause(unreachable)),
+      })
     })
   }
+
+  /**
+   * Keeps a block, unless the known one lasts longer.
+   * @param {Option.Option<RateLimitBlock>} block The block, if there is one.
+   */
+  #keep(block: Option.Option<RateLimitBlock>): void {
+    if (Option.isSome(block) && block.value.until > this.#known.until) {
+      this.#known = block.value
+    }
+  }
+}
+
+/** How requests are sent, and the account's block. */
+interface LimitedTransport {
+  readonly cooldown: Cooldown
+  readonly transport: Transport
 }
 
 /**
  * The SDK client options that keep its waits within the budget, and hold requests back after a 429.
- * @param {Transport} transport How requests are sent.
+ * @param {LimitedTransport} options How requests are sent, and the account's block.
  * @returns {object} The `sleep` and `transport` options.
  */
-const waitLimited = (transport: Transport): { readonly sleep: (ms: number) => Promise<void>; readonly transport: Transport } => {
-  const refusal = new Refusal()
+const waitLimited = ({
+  cooldown,
+  transport,
+}: LimitedTransport): { readonly sleep: (ms: number) => Promise<void>; readonly transport: Transport } => {
+  const refusal = new Refusal(cooldown)
   return {
     sleep: (ms) => Effect.runPromise(pause({ ms, window: "burst" })),
     transport: {
@@ -190,4 +237,4 @@ export { WaitBudget, waitLimited, withinBudget }
  * Application module, not a public API.
  * @internal
  */
-export type { SdkCall }
+export type { Cooldown, SdkCall }

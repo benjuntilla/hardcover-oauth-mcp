@@ -3,10 +3,10 @@
  * two rate limits. The rate limits run last because each one uses up the
  * minute's allowance.
  */
-import { Array as Arr, Effect, Option, String as Str, pipe } from "effect"
+import { Array as Arr, Effect, Option, Schema, String as Str, pipe } from "effect"
 import { approved, denied } from "#test/oauth-client.ts"
-import { jsonBody, post } from "#test/client-http.ts"
-import { BASE } from "#test/e2e-setup.ts"
+import { BASE, Mock } from "#test/e2e-setup.ts"
+import { decodeJson, jsonBody, post } from "#test/client-http.ts"
 import type { HttpClientResponse } from "effect/http"
 import { currentSession } from "#test/e2e-session.ts"
 import { expect } from "bun:test"
@@ -20,6 +20,11 @@ const RATE_LIMITED = 429
 const REFUSED_AGAIN = 5
 const REGISTER_ATTEMPTS = 12
 const RETRY_AFTER = "60"
+/** Longer than a call waits by itself. */
+const HARDCOVER_WAIT_SECONDS = 30
+
+const TextContent = Schema.Struct({ text: Schema.String })
+const ToolResult = Schema.Struct({ result: Schema.Struct({ content: Schema.Array(TextContent), isError: Schema.Boolean }) })
 
 const withoutWrites = (scopes: ReadonlyArray<string>): ReadonlyArray<string> =>
   pipe(
@@ -46,6 +51,29 @@ const stepUp = Effect.gen(function* requireStepUp() {
 const refusal = Effect.gen(function* refuseConsent() {
   const refused = yield* denied({ base: BASE, decision: "deny" })
   expect(refused.denied.searchParams.get("error")).toBe("access_denied")
+})
+
+const bookTitle = (token: string): ReturnType<typeof mcp> =>
+  mcp({
+    base: BASE,
+    method: "tools/call",
+    params: { arguments: { query: "query { books_by_pk(id: 100) { title } }" }, name: "hardcover_query" },
+    token,
+  })
+
+const hardcoverLimit = Effect.gen(function* shareHardcoverLimit() {
+  const mock = yield* Mock
+  const first = yield* approved({ base: BASE })
+  const second = yield* approved({ base: BASE })
+  mock.limitNext(HARDCOVER_WAIT_SECONDS)
+  const before = mock.calls.length
+  for (const { tokens } of [first, second]) {
+    const response = yield* bookTitle(tokens.access_token)
+    const { result } = yield* decodeJson({ response, schema: ToolResult })
+    expect(result.isError).toBe(true)
+    expect(result.content.at(0)?.text).toContain("limit is spent")
+  }
+  expect(mock.calls).toHaveLength(before)
 })
 
 const limitedStatus = (response: HttpClientResponse.HttpClientResponse): boolean => response.status === RATE_LIMITED
@@ -95,4 +123,4 @@ const registrationLimit = Effect.gen(function* limitRegistration() {
  * Application module, not a public API.
  * @internal
  */
-export { accountLimit, refusal, registrationLimit, stepUp }
+export { accountLimit, hardcoverLimit, refusal, registrationLimit, stepUp }

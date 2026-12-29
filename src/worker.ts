@@ -139,6 +139,7 @@ const worker = {
   },
 } satisfies ExportedHandler<Env>
 
-/** Cloudflare finds the Durable Object class among the Worker's exports. */
+/** Cloudflare finds the Durable Object classes among the Worker's exports. */
+export { AccountCooldown } from "#src/connection/account-cooldown.ts"
 export { HardcoverConnection } from "#src/connection/durable-object.ts"
 export default worker

@@ -2,7 +2,10 @@
 import { HardcoverClient, RateLimitError } from "@hardcover/sdk"
 import { WaitBudget, waitLimited } from "#src/hardcover/wait-limit.ts"
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
+import type { Cooldown } from "#src/hardcover/wait-limit.ts"
+import { CooldownStore } from "#src/connection/cooldown.ts"
 import { Effect } from "effect"
+import { FakeStorage } from "#test/fake-storage.ts"
 import type { HttpResponse } from "@hardcover/sdk"
 import { sdk } from "#src/hardcover/sdk.ts"
 
@@ -12,6 +15,7 @@ const SHORT_WAIT_MS = 6000
 const LONG_WAIT_MS = 20_000
 const OK = 200
 const TOO_MANY_REQUESTS = 429
+const NO_REQUESTS = 0
 const ONE_REQUEST = 1
 const TWO_REQUESTS = 2
 const MS_PER_SECOND = 1000
@@ -30,9 +34,10 @@ interface Scripted {
 /**
  * A client whose transport always gives the same answer.
  * @param {HttpResponse} response The answer.
+ * @param {Cooldown} cooldown The block it shares with the account's other connections.
  * @returns {Scripted} The client, and how many requests it has sent.
  */
-const scripted = (response: HttpResponse): Scripted => {
+const scripted = (response: HttpResponse, cooldown: Cooldown = new CooldownStore(new FakeStorage())): Scripted => {
   const requests: Array<string> = []
   const transport = {
     send: (request: Readonly<{ body: string }>): Promise<HttpResponse> => {
@@ -40,7 +45,7 @@ const scripted = (response: HttpResponse): Scripted => {
       return Promise.resolve(response)
     },
   }
-  const client = new HardcoverClient({ endpoint: "https://example.test/graphql", token: "test", ...waitLimited(transport) })
+  const client = new HardcoverClient({ endpoint: "https://example.test/graphql", token: "test", ...waitLimited({ cooldown, transport }) })
   return { client, sent: () => requests.length }
 }
 
@@ -111,6 +116,44 @@ const holdsBack = (headers: Readonly<Record<string, string>>, window: string, se
     expect(sent()).toBe(TWO_REQUESTS)
   })
 
+/**
+ * The error a client's next tool call fails with.
+ * @param {HardcoverClient} client The client.
+ * @returns {Effect.Effect<string>} Its message.
+ */
+const refusal = (client: HardcoverClient): Effect.Effect<string> =>
+  sdk({ attempt: () => client.graphql(QUERY), waits: new WaitBudget() }).pipe(
+    Effect.asVoid,
+    Effect.flip,
+    Effect.orDie,
+    Effect.map((error) => error.message),
+  )
+
+const stopsOthers = Effect.gen(function* stopsOthers() {
+  setSystemTime(START)
+  const account = new CooldownStore(new FakeStorage())
+  const limited = scripted(refused, account)
+  const other = scripted(answered, account)
+  yield* refusal(limited.client)
+  const message = yield* refusal(other.client)
+  expect(message).toContain("Wait 20 seconds")
+  expect(other.sent()).toBe(NO_REQUESTS)
+
+  setSystemTime(START + LONG_WAIT_MS)
+  yield* sdk({ attempt: () => other.client.graphql(QUERY), waits: new WaitBudget() })
+  expect(other.sent()).toBe(ONE_REQUEST)
+})
+
+const broken = (): Effect.Effect<never> => Effect.die("no cooldown")
+
+const keepsOwn = Effect.gen(function* keepsOwn() {
+  const { client, sent } = scripted(refused, { current: broken, record: broken })
+  yield* refusal(client)
+  const message = yield* refusal(client)
+  expect(message).toContain("Wait 20 seconds")
+  expect(sent()).toBe(ONE_REQUEST)
+})
+
 describe("rate limit waits", () => {
   afterEach(() => {
     setSystemTime()
@@ -119,6 +162,8 @@ describe("rate limit waits", () => {
   test.each(REFUSALS)("%s holds later requests back until it resets", (_name, headers, window, seconds) =>
     Effect.runPromise(holdsBack(headers, window, seconds)),
   )
+  test("a 429 stops the account's other connections, without a request, until it resets", () => Effect.runPromise(stopsOthers))
+  test("a connection keeps its own block when the account's can't be reached", () => Effect.runPromise(keepsOwn))
   test("a change doesn't make a call wait out the daily limit", () => Effect.runPromise(changeKeepsDailyLimit))
   test("a call that would wait too long fails at once with the time to wait", () => Effect.runPromise(failsAtOnce))
   test("waits add up over a call", () => Effect.runPromise(waitsAddUp))
