@@ -1,4 +1,5 @@
 {
+  // The Worker, tests, and scripts, and the site's TypeScript. Its `.astro` files are in tsconfig.astro.json.
   "include": ["*.ts", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "site/**/*.ts"],
   "compilerOptions": {
     "target": "ESNext",

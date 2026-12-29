@@ -3,7 +3,7 @@
 
 [tools]
 actionlint = "1.7.12"
-bun = "1.4.5"
+bun = "1.5.0"
 hk = "2.15.0"
 vale = "3.30.0"
 zizmor = "1.33.1"
@@ -35,8 +35,8 @@ description = "Tail Worker logs, e.g. `mise run logs --stage prod`"
 run = "bun alchemy logs --tail"
 
 [tasks.typecheck]
-description = "Type-check with bun check (same diagnostics as TypeScript 7's tsc, about 3x faster)"
-run = "bun check"
+description = "Type-check with bun check (same diagnostics as TypeScript 7's tsc, about 3x faster), then the site's Astro components"
+run = ["bun check", "bun check -p tsconfig.astro.json --runExternalCode"]
 
 [tasks.test]
 description = "Unit and integration tests (no network, no Cloudflare account)"
