@@ -5,8 +5,8 @@
 [tools]
 actionlint = "1.7.12"
 bun = "1.5.0"
-hk = "2.15.0"
-vale = "3.30.0"
+hk = "2.18.0"
+vale = "3.32.0"
 zizmor = "1.33.1"
 
 # After `mise install`, install dependencies too, so setup is one command.
