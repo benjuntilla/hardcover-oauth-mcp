@@ -4,7 +4,7 @@
  *
  *   mise run test:e2e
  */
-import { accountLimit, refusal, registrationLimit, stepUp } from "#test/e2e-limits.ts"
+import { accountLimit, hardcoverLimit, refusal, registrationLimit, stepUp } from "#test/e2e-limits.ts"
 import { afterAll, beforeAll, describe, test } from "bun:test"
 import { authorization, discovery, legacySession, staticPages, toolsOverCurrentProtocol } from "#test/e2e-cases.ts"
 import { hardcoverRefresh, mcpRefresh, revocation } from "#test/e2e-refresh.ts"
@@ -34,6 +34,7 @@ const tokenTests = (): void => {
 const limitTests = (): void => {
   test("asks for step-up when a tool needs a scope the token lacks", () => runtime.runPromise(stepUp))
   test("returns access_denied when the user denies consent", () => runtime.runPromise(refusal))
+  test("a 429 from Hardcover stops the account's other connections too", () => runtime.runPromise(hardcoverLimit))
   // Last: these use up the minute's allowance.
   test("limits MCP requests per Hardcover account", () => runtime.runPromise(accountLimit), LIMIT_TIMEOUT)
   test("limits client registration per IP", () => runtime.runPromise(registrationLimit))

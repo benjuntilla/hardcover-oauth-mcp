@@ -46,7 +46,7 @@ class HardcoverConnection extends DurableObject<Env> {
   readonly #store = new ConnectionStore(this.ctx.storage)
   readonly #servers = new McpServers({
     accessToken: (rejected?: string): Promise<AccessTokenResult> => this.accessToken(rejected),
-    url: this.env.HARDCOVER_GRAPHQL_URL,
+    env: this.env,
   })
   #refreshing: Option.Option<Effect.Effect<AccessTokenResult, never, HttpClient.HttpClient>> = Option.none()
 

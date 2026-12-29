@@ -1,6 +1,7 @@
 import { AlchemyContext, Stack, Stage, localState } from "alchemy"
 import { Array as Arr, Config, Context, Effect, Hash, Layer, Number, Option, Record as Rec, Struct, pipe } from "effect"
 import { Worker as CloudflareWorker, DurableObject, RateLimit, providers, state } from "@alchemy.run/cloudflare"
+import type { AccountCooldown as AccountCooldownClass } from "#src/connection/account-cooldown.ts"
 import { Build } from "alchemy/Command"
 import type { HardcoverConnection as HardcoverConnectionClass } from "#src/connection/durable-object.ts"
 import type { InferEnv } from "@alchemy.run/cloudflare"
@@ -69,6 +70,9 @@ const SITE_FILES = pipe(
 /** OAuth grants, codes, and client registrations for the MCP-facing authorization server. */
 const OAuthKV = KVNamespace("OAuthKV")
 
+/** One instance per Hardcover account: the rate-limit block its connections share. */
+const AccountCooldown = DurableObject<AccountCooldownClass>("AccountCooldown", { className: "AccountCooldown" })
+
 /** One instance per MCP connection: holds its rotating Hardcover tokens and serves its MCP sessions. */
 const HardcoverConnection = DurableObject<HardcoverConnectionClass>("HardcoverConnection", {
   className: "HardcoverConnection",
@@ -86,6 +90,7 @@ const namespaceId = (purpose: string): number => {
 
 /** The bindings every deployment shares; the Worker adds the deployment's own. */
 const sharedEnv = {
+  ACCOUNT_COOLDOWN: AccountCooldown,
   AUTHORIZE_RATE_LIMIT: RateLimit("AUTHORIZE_RATE_LIMIT", {
     namespaceId: namespaceId("AUTHORIZE_RATE_LIMIT"),
     simple: { limit: AUTHORIZE_LIMIT, period: RATE_PERIOD_SECONDS },
@@ -203,5 +208,5 @@ export default Stack(
   publishStack.pipe(Effect.provideServiceEffect(Deployment, stageDeployment)),
 )
 
-export { Deployment, HardcoverConnection, OAuthKV, publishStack }
+export { AccountCooldown, Deployment, HardcoverConnection, OAuthKV, publishStack }
 export type { WorkerEnv }

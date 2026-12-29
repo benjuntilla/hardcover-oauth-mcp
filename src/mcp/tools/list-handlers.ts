@@ -5,6 +5,7 @@ import { call, privacySetting } from "./common.ts"
 import { defined, isBlank } from "./sdk-fields.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
 import type { ListInput } from "@hardcover/sdk"
+import type { Session } from "#src/mcp/session.ts"
 import { Toolkit } from "effect/ai"
 
 const DEFAULT_LIST_PAGE = 50
@@ -76,6 +77,36 @@ const listOrder = Effect.fn(function* listOrder(params: typeof ReorderList.param
   return orderedRows(params.bookIds, list.listBooks, byBook)
 })
 
+/** What a reorder requests besides one update per row: two reads, the clearing, and a last list update. */
+const REORDER_OVERHEAD = 4
+
+/**
+ * Refuses a reorder the day's remaining requests can't finish. Hardcover's API can't reorder in one step: the SDK
+ * clears every position, then sets them, so stopping halfway would lose the order.
+ * @param {number} rows How many rows the list has.
+ * @returns {Effect.Effect<void, HardcoverError, Session>} Done when there is room.
+ */
+const requireAllowance = (rows: number): Effect.Effect<void, HardcoverError, Session> =>
+  Effect.flatMap(
+    call((hardcover) => Promise.resolve(hardcover.client.rateLimit?.daily)),
+    (daily) => {
+      const needed = rows + REORDER_OVERHEAD
+      const remaining = daily?.remaining ?? needed
+      return remaining < needed
+        ? HardcoverError.make({
+            kind: "rate_limited",
+            message: `Reordering this list takes ${needed} Hardcover requests and this account has ${remaining} left today. Nothing was changed.`,
+          })
+        : Effect.void
+    },
+  )
+
+const PARTLY_REORDERED =
+  " The list may be left partly reordered. Once Hardcover answers again, call hardcover_reorder_list with every book on it, in order."
+
+/** The failures that can stop a reorder after it cleared the list. */
+const INTERRUPTIONS: ReadonlySet<HardcoverError["kind"]> = new Set(["rate_limited", "timeout", "unavailable"])
+
 const listHandlers = {
   hardcover_add_to_list: Effect.fn(function* addToList(params: typeof AddToList.parametersSchema.Type) {
     const listBook = yield* call((hardcover) =>
@@ -125,7 +156,16 @@ const listHandlers = {
 
   hardcover_reorder_list: Effect.fn(function* reorderList(params: typeof ReorderList.parametersSchema.Type) {
     const ordered = yield* listOrder(params)
-    yield* call((hardcover) => hardcover.client.lists.reorder(params.listId, Arr.copy(ordered.ids)))
+    yield* requireAllowance(ordered.ids.length)
+    yield* call((hardcover) => hardcover.client.lists.reorder(params.listId, Arr.copy(ordered.ids))).pipe(
+      Effect.mapError((error) =>
+        INTERRUPTIONS.has(error.kind)
+          ? HardcoverError.make(
+              Struct.assign(Struct.pick(error, ["kind", "retryAfterSeconds"]), { message: `${error.message}${PARTLY_REORDERED}` }),
+            )
+          : error,
+      ),
+    )
     return { order: ordered.order }
   }),
 

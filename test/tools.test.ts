@@ -16,7 +16,7 @@ import type { ToolHarness } from "#test/tools-harness.ts"
 const NO_CALLS = 0
 const SEQUEL_ID = 101
 
-const runtime = ManagedRuntime.make(toolHarness(new Set(SUPPORTED_SCOPES)))
+const runtime = ManagedRuntime.make(toolHarness({ headers: {}, scopes: new Set(SUPPORTED_SCOPES) }))
 
 const callsCleanly = (name: string, args: Schema.JsonObject): Effect.Effect<void, ToolCallFailed | Schema.SchemaError, ToolHarness> =>
   Effect.gen(function* callWithoutError() {
@@ -111,6 +111,27 @@ const reorder = Effect.gen(function* reorder() {
   expect(document).toContain(rowPosition(UNNAMED_ROW, FOLLOWING_POSITION))
 })
 
+/** The list has two books, so its reorder takes six requests. */
+const scarce = ManagedRuntime.make(
+  toolHarness({ headers: { ratelimit: '"user";r=50;t=1, "daily";r=5;t=600' }, scopes: new Set(SUPPORTED_SCOPES) }),
+)
+
+const reorderWithoutAllowance = Effect.gen(function* reorderWithoutAllowance() {
+  const result = yield* callTool("hardcover_reorder_list", { bookIds: [SEQUEL_ID], listId: 3 })
+  expect(result.isError).toBe(true)
+  expect(firstText(result)).toContain("Nothing was changed")
+  const changes = yield* sent("mutation")
+  expect(changes).toHaveLength(NO_CALLS)
+})
+
+const finishedReadLast = Effect.gen(function* finishedReadLast() {
+  const result = yield* callTool("hardcover_mark_finished", { bookId: 100, rating: 4.5 })
+  const finished = { finishedAt: "2026-02-01", id: 5 }
+  expect(result.structuredContent).toMatchObject({ entry: { userBookReads: [finished] }, read: finished })
+  const changes = yield* sent("mutation")
+  expect(changes.at(-1)?.query).toMatch(/\b(?:insert|update)_user_book_read\(/v)
+})
+
 const FoundOperations = Schema.Struct({ operations: Schema.Array(Schema.Struct({ kind: Schema.String, name: Schema.String })) })
 
 const findOperations = (
@@ -164,6 +185,7 @@ const BEHAVIOURS = [
   ["raw tools route deletions and catalog edits to their own tools", rawRouting],
   ["the fake client rejects GraphQL that doesn't match the schema", schemaRejections],
   ["reorder only moves rows whose position changes", reorder],
+  ["marking a book finished adds the read last, so a retry can't add a second one", finishedReadLast],
   ["trending books keep the fields Hardcover returns", trendingRows],
   ["operation search puts exact names first and understands request verbs", operationSearch],
   ["a missing type suggests the closest names first", typeSuggestions],
@@ -172,7 +194,7 @@ const BEHAVIOURS = [
 describe("tools", () => {
   beforeEach(() => runtime.runPromise(clearCalls))
 
-  afterAll(() => runtime.dispose())
+  afterAll(() => Promise.all([runtime.dispose(), scarce.dispose()]))
 
   test("every tool has a sample", () => {
     const tools = pipe(Arr.fromIterable(TOOL_POLICIES.keys()), Arr.sortBy(Str.Order))
@@ -180,6 +202,8 @@ describe("tools", () => {
   })
 
   test.each(Rec.toEntries(SAMPLES))("%s", (name, args) => runtime.runPromise(callsCleanly(name, args)))
+
+  test("reorder changes nothing when the day's remaining requests can't finish it", () => scarce.runPromise(reorderWithoutAllowance))
 
   test.each(BEHAVIOURS)("%s", (_description, behaviour) => runtime.runPromise(behaviour))
 })

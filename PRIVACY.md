@@ -17,7 +17,7 @@ There are no analytics, ads, or trackers. The pages run no scripts and load noth
 - **MCP client registrations.** The name, website, and redirect addresses an MCP client registers with.
 - **Cookies.** The consent page sets cookies that tie the sign-in to your browser and remember which apps you already approved here.
 - **Logs.** Cloudflare records request logs and traces for this server. They include your IP address and country, and each request's address (without its query string), method, status, timing, and errors. They also include request headers, such as your MCP client's name and the tool it called. Cloudflare redacts the authorization and cookie headers, and the logs leave out request bodies, responses, and tokens. Traces name the stored records each request uses, which carry only the pseudonym. Cloudflare's error tracking groups unexpected errors, without their request data.
-- **Rate limits.** The server counts requests per IP address and per Hardcover account, without saving the counts.
+- **Rate limits.** The server counts requests per IP address and per Hardcover account, without saving the counts. When Hardcover limits your account, the server saves which limit ran out and when it resets, under the pseudonym. It deletes that once the limit resets.
 
 ## Sharing
 

@@ -6,8 +6,8 @@
  */
 import { AUTHORIZE_PATH, REVOKE_PATH, TOKEN_PATH, authenticated, authorize, discovery, token } from "#test/mock-oauth.ts"
 import type { GraphCall, GraphHandler, MockUser, RecordedCalls } from "#test/mock-graphql.ts"
-import { NOT_FOUND, UNAUTHORIZED, formFields, json, text } from "#test/mock-http.ts"
-import { Effect } from "effect"
+import { NOT_FOUND, UNAUTHORIZED, formFields, json, limited, text } from "#test/mock-http.ts"
+import { Effect, Predicate } from "effect"
 import type { RecordedRequests } from "#test/mock-store.ts"
 import { answerGraphql } from "#test/mock-graphql.ts"
 import { makeStore } from "#test/mock-store.ts"
@@ -34,6 +34,8 @@ interface MockOptions {
 interface MockHardcover {
   readonly calls: ReadonlyArray<GraphCall>
   readonly expireAccessTokens: () => void
+  /** Answers the next GraphQL request with a 429 that asks for this many seconds. The request isn't recorded in `calls`. */
+  readonly limitNext: (seconds: number) => void
   readonly revokeAll: () => void
   readonly stop: () => void
   readonly tokenRequests: ReadonlyArray<Readonly<Record<string, string>>>
@@ -45,6 +47,8 @@ interface MockState {
   readonly clientId: string
   readonly clientSecret: string
   readonly handlers: Readonly<Record<string, GraphHandler>>
+  /** The waits of the 429s still to give. */
+  readonly refusals: Array<number>
   readonly store: ReturnType<typeof makeStore>
   readonly tokenRequests: RecordedRequests
   readonly user: MockUser
@@ -86,6 +90,7 @@ const stateFor = (
       clientId: options.clientId ?? DEFAULT_CLIENT_ID,
       clientSecret: options.clientSecret ?? DEFAULT_CLIENT_SECRET,
       handlers: options.graphql ?? {},
+      refusals: [],
       store: makeStore(options.accessTokenTtlSeconds ?? DEFAULT_TTL_SECONDS),
       tokenRequests: tokenRequests.recorded,
       user: options.user ?? DEFAULT_USER,
@@ -121,6 +126,10 @@ const routeOf = (options: Readonly<{ issuer: string; request: Request; state: Mo
   }
   if (url.pathname === GRAPHQL_PATH) {
     const { state } = options
+    const wait = state.refusals.pop()
+    if (Predicate.isNotUndefined(wait)) {
+      return Effect.succeed(limited(wait))
+    }
     return answerGraphql({
       accessTokens: state.store.accessTokens,
       calls: state.calls,
@@ -150,6 +159,9 @@ const started = (options: MockOptions): MockHardcover => {
     calls: built.calls,
     expireAccessTokens: (): void => {
       state.store.accessTokens.clear()
+    },
+    limitNext: (seconds): void => {
+      state.refusals.push(seconds)
     },
     revokeAll: (): void => {
       state.store.accessTokens.clear()
