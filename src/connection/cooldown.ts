@@ -66,8 +66,9 @@ class CooldownStore {
       if (Option.exists(current, (existing) => existing.until >= block.until)) {
         return
       }
-      yield* Effect.promise(() => this.#storage.put(BLOCK_KEY, block))
+      // The alarm goes first: without a block it does nothing, but a block without one would never be erased.
       yield* Effect.promise(() => this.#storage.setAlarm(block.until))
+      yield* Effect.promise(() => this.#storage.put(BLOCK_KEY, block))
     })
   }
 

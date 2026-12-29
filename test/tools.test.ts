@@ -135,7 +135,9 @@ const requestsLeftUnknown = Effect.gen(function* requestsLeftUnknown() {
 })
 
 const finishedReadLast = Effect.gen(function* finishedReadLast() {
-  yield* callTool("hardcover_mark_finished", { bookId: 100, rating: 4.5 })
+  const result = yield* callTool("hardcover_mark_finished", { bookId: 100, rating: 4.5 })
+  const finished = { finishedAt: "2026-02-01", id: 5 }
+  expect(result.structuredContent).toMatchObject({ entry: { userBookReads: [finished] }, read: finished })
   const changes = yield* sent("mutation")
   expect(changes.at(-1)?.query).toMatch(/\b(?:insert|update)_user_book_read\(/v)
 })
