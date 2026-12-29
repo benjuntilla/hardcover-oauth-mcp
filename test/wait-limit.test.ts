@@ -4,7 +4,7 @@ import { WaitBudget, waitLimited } from "#src/hardcover/wait-limit.ts"
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
 import type { Cooldown } from "#src/hardcover/wait-limit.ts"
 import { CooldownStore } from "#src/connection/cooldown.ts"
-import { Effect } from "effect"
+import { Effect, Struct } from "effect"
 import { FakeStorage } from "#test/fake-storage.ts"
 import type { HttpResponse } from "@hardcover/sdk"
 import { sdk } from "#src/hardcover/sdk.ts"
@@ -13,6 +13,7 @@ const QUERY = "query Me { me { id } }"
 const MUTATION = "mutation Remove { delete_list(id: 1) { success } }"
 const SHORT_WAIT_MS = 6000
 const LONG_WAIT_MS = 20_000
+const DAY_LIMIT_MS = 36_000_000
 const OK = 200
 const TOO_MANY_REQUESTS = 429
 const NO_REQUESTS = 0
@@ -160,6 +161,22 @@ const keepsOwn = Effect.gen(function* keepsOwn() {
   expect(sent()).toBe(ONE_REQUEST)
 })
 
+/** Hardcover's answer to a request that used up the burst limit for a minute. */
+const spent: HttpResponse = Struct.assign(answered, { headers: { ratelimit: '"user";r=0;t=60, "daily";r=9;t=36000' } })
+
+const blockBeforePacing = Effect.gen(function* blockBeforePacing() {
+  setSystemTime(START)
+  const account = new CooldownStore(new FakeStorage())
+  const { client, sent } = scripted(spent, account)
+  yield* sdk({ attempt: () => client.graphql(QUERY), waits: new WaitBudget() })
+  const paced = yield* refusal(client)
+  expect(paced).toContain("Wait 60 seconds")
+  yield* account.record({ until: START + DAY_LIMIT_MS, window: "daily" })
+  const blocked = yield* refusal(client)
+  expect(blocked).toContain("It resets in about 10 hours.")
+  expect(sent()).toBe(ONE_REQUEST)
+})
+
 describe("rate limit waits", () => {
   afterEach(() => {
     setSystemTime()
@@ -169,6 +186,7 @@ describe("rate limit waits", () => {
     Effect.runPromise(holdsBack(headers, advice, seconds)),
   )
   test("a 429 stops the account's other connections, without a request, until it resets", () => Effect.runPromise(stopsOthers))
+  test("the account's daily block is reported before a client's own shorter wait", () => Effect.runPromise(blockBeforePacing))
   test("a connection keeps its own block when the account's can't be reached", () => Effect.runPromise(keepsOwn))
   test("a change doesn't make a call wait out the daily limit", () => Effect.runPromise(changeKeepsDailyLimit))
   test("a call that would wait too long fails at once with the time to wait", () => Effect.runPromise(failsAtOnce))
