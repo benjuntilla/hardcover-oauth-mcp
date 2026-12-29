@@ -82,7 +82,7 @@ const shapeOf = (type: GraphQLNamedType): Option.Option<TypeShape> => {
 }
 
 const isRootType = (name: string): boolean =>
-  name === ROOT_QUERY || name === ROOT_MUTATION || name === ROOT_SUBSCRIPTION || name.startsWith(INTROSPECTION_PREFIX)
+  name === ROOT_QUERY || name === ROOT_MUTATION || name === ROOT_SUBSCRIPTION || Str.startsWith(INTROSPECTION_PREFIX)(name)
 
 const withDescription = (shape: TypeShape, description: string | null | undefined): TypeShape & { readonly description?: string } =>
   pipe(oneLine(description), Option.match({ onNone: () => shape, onSome: (text) => Struct.assign(shape, { description: text }) }))

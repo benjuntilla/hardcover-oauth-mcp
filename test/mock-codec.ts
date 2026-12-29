@@ -3,7 +3,7 @@
  * platform Web Crypto API, which is the Effect-allowed replacement for
  * `node:crypto` at this boundary.
  */
-import { Array as Arr, Effect, pipe } from "effect"
+import { Array as Arr, Effect, String as Str, pipe } from "effect"
 
 const DIGEST = "SHA-256"
 const PLUS = "+"
@@ -22,7 +22,7 @@ const binary = (bytes: Uint8Array): string => {
 }
 
 const encoded = (bytes: Uint8Array): string =>
-  btoa(binary(bytes)).replaceAll(PLUS, DASH).replaceAll(SLASH, UNDERSCORE).replaceAll(PADDING, EMPTY)
+  pipe(btoa(binary(bytes)), Str.replaceAll(PLUS, DASH), Str.replaceAll(SLASH, UNDERSCORE), Str.replaceAll(PADDING, EMPTY))
 
 const randomBytes = (size: number): Uint8Array => crypto.getRandomValues(new Uint8Array(size))
 

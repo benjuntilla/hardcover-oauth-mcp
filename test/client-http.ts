@@ -3,7 +3,7 @@
  * manual so the consent walk can read each `Location` itself, and trace
  * headers stay off so each request carries only the headers the walk sets.
  */
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Number as Num, Schema } from "effect"
 import { FetchHttpClient, HttpBody, HttpClient, HttpClientRequest } from "effect/http"
 import type { HttpClientError, HttpClientResponse } from "effect/http"
 
@@ -48,7 +48,7 @@ const sendBodiless = (request: Bodiless): Sent => HttpClient.execute(requestOf(r
  * @param {Outgoing} request The method, URL, headers, and body.
  * @returns {Sent} The response.
  */
-const send = (request: Outgoing): Sent => HttpClient.execute(HttpClientRequest.setBody(requestOf(request), request.body))
+const send = (request: Outgoing): Sent => requestOf(request).pipe(HttpClientRequest.setBody(request.body), HttpClient.execute)
 
 const get = (options: { readonly headers?: Readonly<Record<string, string>> | undefined; readonly url: string | URL }): Sent =>
   sendBodiless({ headers: options.headers, method: "GET", url: options.url })
@@ -68,7 +68,7 @@ const textBody = (options: { readonly text: string; readonly type: string }): Ht
 const textOf = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<string, HttpClientError.HttpClientError> => response.text
 
 const succeeded = (response: HttpClientResponse.HttpClientResponse): boolean =>
-  response.status >= SUCCESS_MIN && response.status <= SUCCESS_MAX
+  Num.between(response.status, { minimum: SUCCESS_MIN, maximum: SUCCESS_MAX })
 
 /**
  * Decodes a JSON response body with a schema.

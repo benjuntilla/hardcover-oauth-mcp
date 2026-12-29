@@ -82,8 +82,8 @@ const codeOf = (url: URL, upstream: Upstream, issuer: string): Result.Result<str
  * @returns {Array<string>} The granted scopes.
  */
 const grantedScopes = (requested: ReadonlyArray<string>, granted: Option.Option<ReadonlyArray<string>>): Array<string> =>
-  normalizeScopes(
-    Option.match(granted, {
+  granted.pipe(
+    Option.match({
       onNone: () => requested,
       onSome: (named) =>
         pipe(
@@ -91,6 +91,7 @@ const grantedScopes = (requested: ReadonlyArray<string>, granted: Option.Option<
           Arr.filter((scope) => pipe(named, Arr.contains(scope))),
         ),
     }),
+    normalizeScopes,
   )
 
 /**

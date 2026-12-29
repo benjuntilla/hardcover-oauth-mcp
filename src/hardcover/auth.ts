@@ -11,8 +11,9 @@ class Auth extends GraphQLMiddleware.Service<Auth, { readonly requires: Token }>
 
 /** The middleware: the token in the call's context becomes the `Authorization` header. */
 const authMiddleware: GraphQLMiddleware.Implementation<never, Token> = GraphQLMiddleware.mapRequest((request) =>
-  Effect.map(Effect.service(Token), (token) =>
-    Struct.evolve(request, { headers: (headers) => Headers.set(headers, "authorization", `Bearer ${token}`) }),
+  Token.pipe(
+    Effect.service,
+    Effect.map((token) => Struct.evolve(request, { headers: (headers) => Headers.set(headers, "authorization", `Bearer ${token}`) })),
   ),
 )
 

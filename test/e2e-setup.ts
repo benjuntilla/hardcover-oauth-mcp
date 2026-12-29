@@ -26,7 +26,7 @@ const POLL = "500 millis"
 const STARTUP = "90 seconds"
 
 const booksByPk: GraphHandler = {
-  run: (variables) => ({ id: variables.id, slug: "dune", title: DUNE }),
+  run: (variables) => ({ id: variables.id ?? BOOK_ID, slug: "dune", title: DUNE }),
 }
 
 const userBooks: GraphHandler = {

@@ -1,5 +1,5 @@
 /** The GraphQL request shape and the account lookup helpers. Documents are sent by `src/hardcover/transport.ts`. */
-import { Array as Arr, Effect, Function, Option, Predicate, Record as Rec, Schema, pipe } from "effect"
+import { Array as Arr, Effect, Function, Option, Predicate, Record as Rec, Schema, String as Str, pipe } from "effect"
 import type { HardcoverAnswer, Reply } from "#src/hardcover/transport.ts"
 import { Replies, runDocument } from "#src/hardcover/transport.ts"
 import type { HardcoverEndpoints } from "#src/env.ts"
@@ -25,7 +25,7 @@ const EVERYONE = "*"
 
 interface GraphQLRequest {
   readonly query: string
-  readonly variables?: Readonly<Record<string, unknown>> | undefined
+  readonly variables?: Schema.JsonObject | undefined
   readonly operationName?: string | undefined
 }
 
@@ -45,7 +45,7 @@ interface AccountQuery {
   readonly withRoles: boolean
 }
 
-const AccountData = Schema.Struct({ me: Schema.optionalKey(Schema.Array(Schema.Unknown)) })
+const AccountData = Schema.Struct({ me: Schema.Unknown.pipe(Schema.Array, Schema.optionalKey) })
 
 const MeRow = Schema.Struct({
   id: Schema.Finite,
@@ -231,7 +231,7 @@ const fetchAccount = (options: {
  * @returns {Option.Option<string>} The normalized entry.
  */
 const normalizeEntry = (entry: string): Option.Option<string> => {
-  const trimmed = entry.trim().replace(LEADING_AT, "").toLowerCase()
+  const trimmed = pipe(entry, Str.trim, Str.replace(LEADING_AT, ""), Str.toLowerCase)
   return trimmed === "" ? Option.none() : Option.some(trimmed)
 }
 
@@ -245,12 +245,9 @@ const isAllowedUser: {
   (user: Readonly<{ id: number; username: string }>): (setting: string) => boolean
   (setting: string, user: Readonly<{ id: number; username: string }>): boolean
 } = Function.dual(ALLOWED_USER_ARITY, (setting: string, user: Readonly<{ id: number; username: string }>): boolean => {
-  const entries = pipe(setting.split(ALLOWED_SPLIT), Arr.map(normalizeEntry), Arr.getSomes)
-  return (
-    pipe(entries, Arr.contains(EVERYONE)) ||
-    pipe(entries, Arr.contains(user.username.toLowerCase())) ||
-    pipe(entries, Arr.contains(String(user.id)))
-  )
+  const entries = pipe(setting, Str.split(ALLOWED_SPLIT), Arr.map(normalizeEntry), Arr.getSomes)
+  const username: string = Str.toLowerCase(user.username)
+  return pipe(entries, Arr.contains(EVERYONE)) || pipe(entries, Arr.contains(username)) || pipe(entries, Arr.contains(String(user.id)))
 })
 
 /**

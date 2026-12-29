@@ -224,9 +224,7 @@ const missingType = (key: string): HardcoverError => {
 const run = (
   expect: "query" | "mutation",
   allow: "reads" | "writes" | "deletes" | "catalog",
-): ((
-  params: typeof DocumentParams.Type,
-) => Effect.Effect<Readonly<{ data: Readonly<Record<string, unknown>> }>, HardcoverError, Session>) =>
+): ((params: typeof DocumentParams.Type) => Effect.Effect<Readonly<{ data: Schema.JsonObject }>, HardcoverError, Session>) =>
   Effect.fn(function* runOperation(params: typeof DocumentParams.Type) {
     return yield* runDocument({ allow, expect, params })
   })
@@ -235,7 +233,7 @@ const genericHandlers = {
   hardcover_catalog_edit: run("mutation", "catalog"),
   hardcover_delete: run("mutation", "deletes"),
   hardcover_describe_type: Effect.fn(function* describeType(params: typeof DescribeParams.Type) {
-    const key = namedType(params.name.trim())
+    const key = namedType(Str.trim(params.name))
     const type = Option.fromNullishOr(TYPES[key])
     if (Option.isNone(type)) {
       return yield* missingType(key)

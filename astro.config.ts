@@ -1,6 +1,6 @@
 // The Markdown pages listed in site/routes.ts, prerendered to static
 // Assets that the Worker serves ahead of its own routes. See alchemy.run.ts.
-import { Array as Arr, Option, Record as Rec, pipe } from "effect"
+import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect"
 import type { MdastVisitorContext } from "satteri"
 import { PAGES } from "#root/site/routes.ts"
 import Slugger from "github-slugger"
@@ -21,12 +21,12 @@ const REPOSITORY_BLOB = "https://github.com/benjuntilla/hardcover-oauth-mcp/blob
 const TOC_MARKER = "<!-- toc -->"
 const TOC_DEPTH = 2
 
-const hasScheme = (url: string): boolean => SCHEME_START.test(url) && url.includes(":")
+const hasScheme = (url: string): boolean => SCHEME_START.test(url) && Str.includes(":")(url)
 
 /** Relative links in the Markdown work on GitHub; on the site, links to pages go to their routes and other files link to GitHub. */
 const siteLinks = defineMdastPlugin({
   link(node, ctx: MdastVisitorContext): undefined {
-    if (hasScheme(node.url) || node.url.startsWith(HASH) || node.url.startsWith(ROOT)) {
+    if (hasScheme(node.url) || Str.startsWith(HASH)(node.url) || Str.startsWith(ROOT)(node.url)) {
       return
     }
     const url = PAGE_ROUTES[node.url] ?? `${REPOSITORY_BLOB}${node.url}`
@@ -41,7 +41,7 @@ const siteLinks = defineMdastPlugin({
  */
 const tableOfContents = defineMdastPlugin({
   before(root, ctx: MdastVisitorContext): undefined {
-    const marker = Arr.findFirst(root.children, (node) => node.type === "html" && node.value.trim() === TOC_MARKER)
+    const marker = Arr.findFirst(root.children, (node) => node.type === "html" && Str.trim(node.value) === TOC_MARKER)
     if (Option.isNone(marker)) {
       return
     }

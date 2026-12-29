@@ -9,9 +9,6 @@
     "#src/*": "./src/*",
     "#test/*": "./test/*"
   },
-  "scripts": {
-    "prepare": "effect-tsgo patch --no-typescript --oxlint"
-  },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.2.3",
     "@hardcover/sdk": "0.1.1",
@@ -22,10 +19,11 @@
   },
   "devDependencies": {
     "@astrojs/markdown-satteri": "0.4.7",
+    "@cloudflare/oxlint-config": "0.3.0",
     "@cloudflare/workers-types": "^5.20261018.1",
     "@effect/platform-bun": "^4.0.5",
     "@effect/platform-node": "^4.0.5",
-    "@effect/tsgo": "0.53.4",
+    "@effect/tsgo": "0.79.0",
     "@ibm/plex-mono": "2.5.0",
     "@resvg/resvg-js": "2.6.2",
     "@types/bun": "^1.4.3",
@@ -37,10 +35,10 @@
     "hersheytext": "2.0.0",
     "knip": "6.41.0",
     "oxfmt": "0.73.0",
-    "oxlint": "1.88.0",
-    "oxlint-tsgolint": "7.0.2004",
+    "oxlint": "1.98.0",
     "satteri": "0.11.7",
     "three": "0.186.1",
+    "tsrs": "7.1.0",
     "typescript": "7.0.2",
     "woff2-encoder": "2.0.0"
   },

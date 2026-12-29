@@ -37,7 +37,7 @@ const ListVibes = hardcoverTool({
 const VibeParams = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   privacy: Schema.optionalKey(Privacy),
-  signals: Schema.optionalKey(Schema.Array(Signal)),
+  signals: Signal.pipe(Schema.Array, Schema.optionalKey),
   title: Schema.NonEmptyString,
 })
 
@@ -106,10 +106,7 @@ const vibeSignal = (signal: typeof Signal.Type): Effect.Effect<VibeSignal, Hardc
 
 const convertedSignals = (signals: ReadonlyArray<typeof Signal.Type>): Effect.Effect<Array<VibeSignal>, HardcoverError> =>
   Effect.gen(function* convert() {
-    const converted: Array<VibeSignal> = []
-    for (const signal of signals) {
-      converted.push(yield* vibeSignal(signal))
-    }
+    const converted: Array<VibeSignal> = yield* Effect.forEach(signals, vibeSignal, { concurrency: 1 })
     return converted
   })
 

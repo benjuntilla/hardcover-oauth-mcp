@@ -170,10 +170,14 @@ const page = (path: string): Effect.Effect<string, CaseError, HttpClient.HttpCli
   })
 
 const staticPages = Effect.gen(function* serveStaticPages() {
-  expect(yield* page("/")).toContain("hardcover_set_status")
-  expect(yield* page("/privacy")).toContain("Data collected")
-  expect(yield* page("/terms")).toContain("No warranty")
-  expect(yield* page("/security")).toContain("Reporting a vulnerability")
+  const home = yield* page("/")
+  expect(home).toContain("hardcover_set_status")
+  const privacy = yield* page("/privacy")
+  expect(privacy).toContain("Data collected")
+  const terms = yield* page("/terms")
+  expect(terms).toContain("No warranty")
+  const security = yield* page("/security")
+  expect(security).toContain("Reporting a vulnerability")
   const css = yield* get({ url: `${BASE}/site.css` })
   expect(css.headers["content-type"]).toContain("text/css")
   const { consentHtml } = yield* currentSession

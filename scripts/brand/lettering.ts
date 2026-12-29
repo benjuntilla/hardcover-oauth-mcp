@@ -1,5 +1,5 @@
 /** Single-stroke lettering from Hershey Sans 1-stroke, the plotter font, for the drawings' labels. */
-import { Array as Arr, pipe } from "effect"
+import { Array as Arr, Number as Num, String as Str, pipe } from "effect"
 import type { Point, Polyline } from "#root/scripts/brand/book.ts"
 
 interface Glyph {
@@ -29,13 +29,13 @@ const POINT = /(?<px>-?[\d.]+) (?<py>-?[\d.]+)/gv
 
 const stroke = (points: string): Polyline =>
   pipe(
-    [...points.matchAll(POINT)],
+    [...Str.matchAll(POINT)(points)],
     Arr.map((point): Point => [Number(point.groups?.px), Number(point.groups?.py)]),
   )
 
 const glyph = (groups: Readonly<Partial<Record<"advance" | "char" | "path", string>>>): readonly [string, Glyph] => {
   const strokes = pipe(
-    [...(groups.path ?? "").matchAll(STROKE)],
+    [...Str.matchAll(STROKE)(groups.path ?? "")],
     Arr.map((path) => stroke(path.groups?.points ?? "")),
   )
   return [groups.char ?? "", { advance: Number(groups.advance), strokes }]
@@ -52,7 +52,7 @@ const shift = (strokes: ReadonlyArray<Polyline>, by: number): ReadonlyArray<Poly
 const makeLettering = (fontSvg: string): Lettering => {
   const glyphs = new Map(
     pipe(
-      [...fontSvg.matchAll(GLYPH)],
+      [...Str.matchAll(GLYPH)(fontSvg)],
       Arr.map((match) => glyph(match.groups ?? {})),
     ),
   )
@@ -70,8 +70,11 @@ const makeLettering = (fontSvg: string): Lettering => {
       Arr.flatten,
       Arr.map(([px]) => px),
     )
-    const left = Math.min(...xs)
-    return { strokes: pipe(placed, Arr.map(Arr.map(([px, py]): Point => [px - left, py]))), width: Math.max(...xs) - left }
+    if (!Arr.isReadonlyArrayNonEmpty(xs)) {
+      return { strokes: placed, width: 0 }
+    }
+    const left = Arr.min(xs, Num.Order)
+    return { strokes: pipe(placed, Arr.map(Arr.map(([px, py]): Point => [px - left, py]))), width: Arr.max(xs, Num.Order) - left }
   }
   return { layout }
 }

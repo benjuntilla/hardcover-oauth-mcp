@@ -2,7 +2,7 @@
  * Keys derived from the Hardcover client secret, so a deployment needs no
  * extra secrets. Rotating the client secret invalidates remembered consent.
  */
-import { Array as Arr, Effect, Option, Schema, pipe } from "effect"
+import { Array as Arr, Effect, Option, Schema, String as Str, pipe } from "effect"
 
 const HKDF_BYTES = 32
 const BITS_PER_BYTE = 8
@@ -51,7 +51,7 @@ const hkdf = (secret: string, info: string, bytes: number = HKDF_BYTES): Promise
       })
       return pipe(
         [...new Uint8Array(bits)],
-        Arr.map((byte) => byte.toString(HEX_RADIX).padStart(HEX_WIDTH, "0")),
+        Arr.map((byte) => Str.padStart(HEX_WIDTH, "0")(byte.toString(HEX_RADIX))),
         Arr.join(""),
       )
     }),

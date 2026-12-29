@@ -141,7 +141,8 @@ const completed = (started: Started): Effect.Effect<Authorized | Denied, WalkErr
     if (pipe(next.toString(), Str.startsWith(CALLBACK))) {
       return { consentHtml: started.consent.html, denied: next }
     }
-    const tokens = yield* exchanged(started, yield* callbackCode(jar, next))
+    const value_1 = yield* callbackCode(jar, next)
+    const tokens = yield* exchanged(started, value_1)
     return { clientId: started.clientId, consentHtml: started.consent.html, tokens }
   })
 

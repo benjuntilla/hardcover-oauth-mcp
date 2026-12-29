@@ -1,9 +1,11 @@
 /**
  * What Hardcover's HTTP answer means: the `data` of a 200, or a `HardcoverError` with advice.
  */
-import { Array as Arr, Effect, Option, Predicate, Schema, Struct, pipe } from "effect"
+import { Array as Arr, Effect, Option, Predicate, Schema, String as Str, Struct, pipe } from "effect"
 import type { HardcoverAnswer } from "#src/hardcover/transport.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
+
+const encodeJson = Schema.encodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
 const HTTP_OK = 200
 const HTTP_BAD_REQUEST = 400
@@ -85,7 +87,11 @@ const describeError = (error: unknown): string => {
     )
   const code = Option.match(field("code"), { onNone: () => "", onSome: (value) => ` [${value}]` })
   const path = Option.match(field("path"), { onNone: () => "", onSome: (value) => ` at ${value}` })
-  const message = Option.getOrElse(Option.flatMap(property(error, "message"), text), () => JSON.stringify(error))
+  const message = property(error, "message").pipe(
+    Option.flatMap(text),
+    Option.orElse(() => encodeJson(error)),
+    Option.getOrElse(() => String(error)),
+  )
   return `${message}${code}${path}`
 }
 
@@ -122,7 +128,7 @@ const forbidden = (reading: Reading): Effect.Effect<never, HardcoverError> => {
     )
   }
   if (error === "unsupported_operation") {
-    return fail("forbidden", `Hardcover does not allow this operation for API tokens. ${reading.description}`.trim())
+    return fail("forbidden", Str.trim(`Hardcover does not allow this operation for API tokens. ${reading.description}`))
   }
   if (Arr.isArray(reading.fields.errors) && Arr.contains(reading.fields.errors, "request_exceeds_capacity")) {
     return fail("invalid", "Too many top-level fields in one request for your Hardcover rate-limit burst. Split it into smaller requests.")
@@ -210,9 +216,9 @@ const interpret = (options: {
   if (options.answer.status === HTTP_OK) {
     return succeeded(fields, options.operation)
   }
-  const description = Option.getOrElse(
-    Option.orElse(text(fields.error_description), () => text(fields.message)),
-    () => "",
+  const description = text(fields.error_description).pipe(
+    Option.orElse(() => text(fields.message)),
+    Option.getOrElse(() => ""),
   )
   return refused({
     daily: options.daily,

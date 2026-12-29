@@ -148,11 +148,12 @@ const accepted = (result: AccessTokenResult): string => {
 
 /**
  * The SDK client for one connection.
- * @param {ClientSource} source The GraphQL URL and the connection's token source.
- * @param {number} userId The signed-in user's Hardcover id.
+ * @param {object} connection The connection.
+ * @param {ClientSource} connection.source The GraphQL URL and the connection's token source.
+ * @param {number} connection.userId The signed-in user's Hardcover id.
  * @returns {Hardcover} The client.
  */
-const makeHardcover = (source: Readonly<ClientSource>, userId: number): Hardcover => {
+const makeHardcover = ({ source, userId }: { readonly source: ClientSource; readonly userId: number }): Hardcover => {
   const client = new HardcoverClient({
     auth: {
       // The connection refreshes a token that is about to expire. Asking every time keeps concurrent callers on one refresh.

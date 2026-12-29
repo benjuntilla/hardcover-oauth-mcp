@@ -16,8 +16,8 @@ import type {
   UpdateRead,
   WriteReview,
 } from "./library-tools.ts"
-import { Array as Arr, DateTime, Effect, Option, Predicate, Struct, pipe } from "effect"
-import { call, privacySetting, readingStatus } from "./common.ts"
+import { Array as Arr, Effect, Option, Predicate, Struct, pipe } from "effect"
+import { call, privacySetting, readingStatus, today } from "./common.ts"
 import type { OwnedBook } from "@hardcover/sdk"
 import { UserBookStatus } from "@hardcover/sdk"
 import type { Session } from "#src/mcp/session.ts"
@@ -75,11 +75,11 @@ const listReviews = Effect.fn(function* listReviewedBooks(params: typeof ListRev
 const entryFor = (bookId: number) => call((hardcover) => hardcover.client.library.forBook(bookId))
 
 const requireEntry = (bookId: number) =>
-  Effect.map(
-    Effect.filterOrElse(entryFor(bookId), Predicate.isNotNull, () =>
+  entryFor(bookId).pipe(
+    Effect.filterOrElse(Predicate.isNotNull, () =>
       HardcoverError.make({ kind: "not_found", message: `Book ${bookId} is not in your library.` }),
     ),
-    (entry) => entry,
+    Effect.map((entry) => entry),
   )
 
 const getEntry = Effect.fn(function* getLibraryEntry(params: typeof GetEntry.parametersSchema.Type) {
@@ -105,7 +105,7 @@ const rateBook = Effect.fn(function* rateLibraryBook(params: typeof RateBook.par
 
 const writeReview = Effect.fn(function* writeBookReview(params: typeof WriteReview.parametersSchema.Type) {
   const existing = yield* entryFor(params.bookId)
-  const reviewedAt = params.reviewedAt ?? DateTime.formatIsoDateUtc(yield* DateTime.now)
+  const reviewedAt = params.reviewedAt ?? (yield* today)
   const review = defined({ hasSpoilers: params.hasSpoilers, markdown: params.review, reviewedAt })
   const patch = defined({ rating: params.rating, review, status: UserBookStatus.Read })
   const entry = Predicate.isNull(existing)
@@ -192,9 +192,9 @@ type Progress = { readonly pages: number } | { readonly seconds: number } | { re
 const progressOf = (params: typeof UpdateProgress.parametersSchema.Type): Progress => {
   const byPages = Option.fromNullishOr(params.page).pipe(Option.map((pages) => ({ pages })))
   const bySeconds = Option.fromNullishOr(params.seconds).pipe(Option.map((seconds) => ({ seconds })))
-  return Option.getOrElse(
-    Option.orElse(byPages, () => bySeconds),
-    () => ({ percent: params.percent ?? START }),
+  return byPages.pipe(
+    Option.orElse(() => bySeconds),
+    Option.getOrElse(() => ({ percent: params.percent ?? START })),
   )
 }
 
@@ -209,7 +209,7 @@ const updateProgress = Effect.fn(function* updateReadingProgress(params: typeof 
 })
 
 const markFinished = Effect.fn(function* finishBook(params: typeof MarkFinished.parametersSchema.Type) {
-  const finishedAt = params.finishedAt ?? DateTime.formatIsoDateUtc(yield* DateTime.now)
+  const finishedAt = params.finishedAt ?? (yield* today)
   const existing = yield* entryFor(params.bookId)
   const entry = Predicate.isNull(existing)
     ? yield* call((hardcover) => hardcover.client.library.add(params.bookId, { status: UserBookStatus.Read }))

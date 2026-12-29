@@ -3,7 +3,7 @@
  * real Effect MCP server over a session whose Hardcover client is the
  * schema-validating fake.
  */
-import { Array as Arr, Context, Effect, Layer, Option, Schema, Struct } from "effect"
+import { Array as Arr, Context, Effect, Layer, Option, Schema, String as Str, Struct } from "effect"
 import type { GraphQLCall } from "#test/tools-fake.ts"
 import { HardcoverClient } from "@hardcover/sdk"
 import type { HardcoverClientOptions } from "@hardcover/sdk"
@@ -30,7 +30,7 @@ class ToolHarness extends Context.Service<
 const JsonText = Schema.fromJsonString(Schema.Unknown)
 const GraphQLBody = Schema.Struct({
   query: Schema.String,
-  variables: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  variables: Schema.optionalKey(Schema.JsonObject),
 })
 const HttpReply = Schema.Struct({
   body: JsonText,
@@ -66,8 +66,8 @@ const toolHarness = (scopes: ReadonlySet<string>): Layer.Layer<ToolHarness> =>
               const body = yield* Schema.decodeEffect(JsonText)(request.body)
               const decodeBody = Schema.decodeUnknownEffect(GraphQLBody)
               const document = yield* decodeBody(body)
-              const kind = document.query.trimStart()
-              const sent = { mutation: kind.startsWith("mutation") }
+              const kind = Str.trimStart(document.query)
+              const sent = { mutation: Str.startsWith("mutation")(kind) }
               const data = yield* fake.graphql(document, sent)
               const reply = { body: { data }, headers: {}, status: OK }
               return reply
@@ -105,7 +105,8 @@ const post = (message: {
   Effect.gen(function* postMessage() {
     const body = yield* Schema.encodeEffect(JsonText)(message.body)
     const headers = Struct.assign({ accept: ACCEPT, "content-type": CONTENT_JSON }, message.headers)
-    return yield* ToolHarness.use((harness) => harness.post(new Request(MCP_URL, { body, headers, method: "POST" })))
+    const harness = yield* ToolHarness
+    return yield* harness.post(new Request(MCP_URL, { body, headers, method: "POST" }))
   })
 
 /**
@@ -114,17 +115,23 @@ const post = (message: {
  * @returns {Effect.Effect<ReadonlyArray<GraphQLCall>, never, ToolHarness>} The matching requests, oldest first.
  */
 const sent = (fragment: string): Effect.Effect<ReadonlyArray<GraphQLCall>, never, ToolHarness> =>
-  ToolHarness.use((harness) => harness.calls).pipe(Effect.map(Arr.filter((call) => call.query.includes(fragment))))
+  Effect.service(ToolHarness).pipe(
+    Effect.flatMap((harness) => harness.calls),
+    Effect.map(Arr.filter((call) => Str.includes(fragment)(call.query))),
+  )
 
 /**
  * The variables of the first GraphQL request since the last `clearCalls` whose document mentions `fragment`.
  * @param {string} fragment Text the document must contain, such as a root field.
- * @returns {Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, never, ToolHarness>} Its variables, if one was sent.
+ * @returns {Effect.Effect<Option.Option<Schema.JsonObject>, never, ToolHarness>} Its variables, if one was sent.
  */
-const firstSent = (fragment: string): Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, never, ToolHarness> =>
+const firstSent = (fragment: string): Effect.Effect<Option.Option<Schema.JsonObject>, never, ToolHarness> =>
   sent(fragment).pipe(Effect.map((calls) => Option.map(Arr.head(calls), (call) => call.variables)))
 
-const clearCalls: Effect.Effect<void, never, ToolHarness> = ToolHarness.use((harness) => harness.clear)
+const clearCalls: Effect.Effect<void, never, ToolHarness> = ToolHarness.pipe(
+  Effect.service,
+  Effect.flatMap((harness) => harness.clear),
+)
 
 export { MCP_ORIGIN, clearCalls, firstSent, post, sent, toolHarness }
 export type { ToolHarness }

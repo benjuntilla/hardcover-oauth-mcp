@@ -1,4 +1,5 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider"
+import { String as Str } from "effect"
 import type { WorkerEnv } from "#root/alchemy.run.ts"
 
 const TRAILING_SLASHES = /\/+$/v
@@ -36,7 +37,7 @@ const hardcoverEndpoints = (env: Env): HardcoverEndpoints => ({
   clientId: env.HARDCOVER_CLIENT_ID,
   clientSecret: env.HARDCOVER_CLIENT_SECRET,
   graphqlUrl: env.HARDCOVER_GRAPHQL_URL,
-  issuer: env.HARDCOVER_ISSUER.replace(TRAILING_SLASHES, ""),
+  issuer: Str.replace(TRAILING_SLASHES, "")(env.HARDCOVER_ISSUER),
 })
 
 /**

@@ -70,10 +70,10 @@ const operationName = (request: GraphQLRequest): string =>
  * @returns {boolean} True when it carries an object as `data`, or GraphQL errors.
  */
 const isGraphQLResponse = (body: unknown): boolean =>
-  Option.match(Schema.decodeUnknownOption(ExecutionBody)(body), {
-    onNone: () => false,
-    onSome: (result) => Predicate.isObjectOrArray(result.data) || Arr.isReadonlyArrayNonEmpty(result.errors ?? []),
-  })
+  Option.exists(
+    Schema.decodeUnknownOption(ExecutionBody)(body),
+    (result) => Predicate.isObjectOrArray(result.data) || Arr.isReadonlyArrayNonEmpty(result.errors ?? []),
+  )
 
 /**
  * Why a response is not the protocol's answer, keeping the response so its status, headers, and body survive.
@@ -98,10 +98,13 @@ const notGraphQL = (response: HttpClientResponse.HttpClientResponse): HttpClient
 const protocolAnswer = (
   response: HttpClientResponse.HttpClientResponse,
 ): Effect.Effect<{ readonly body: unknown; readonly headers: Headers.Headers; readonly status: number }, HttpClientError.HttpClientError> =>
-  Effect.flatMap(Effect.option(response.json), (body) =>
-    response.status === HTTP_OK && Option.exists(body, isGraphQLResponse)
-      ? Effect.succeed({ body: Option.getOrUndefined(body), headers: response.headers, status: response.status })
-      : Effect.fail(notGraphQL(response)),
+  response.json.pipe(
+    Effect.option,
+    Effect.flatMap((body) =>
+      response.status === HTTP_OK && Option.exists(body, isGraphQLResponse)
+        ? Effect.succeed({ body: Option.getOrUndefined(body), headers: response.headers, status: response.status })
+        : response.pipe(notGraphQL, Effect.fail),
+    ),
   )
 
 /**
@@ -159,8 +162,9 @@ const replyOf = (error: GraphQLClientError.GraphQLClientError): Effect.Effect<Re
   return Option.match(responseOf(reason.cause), {
     onNone: () => Effect.succeed(Replies.Unreachable({ timedOut: Cause.isTimeoutError(reason.cause) })),
     onSome: (response) =>
-      Effect.map(Effect.option(response.json), (body) =>
-        Replies.Answered({ answer: { body, headers: response.headers, status: response.status } }),
+      response.json.pipe(
+        Effect.option,
+        Effect.map((body) => Replies.Answered({ answer: { body, headers: response.headers, status: response.status } })),
       ),
   })
 }

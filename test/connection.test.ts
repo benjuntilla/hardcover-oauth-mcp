@@ -4,7 +4,7 @@
  * happened to the connection while Hardcover answered, and a connection an
  * earlier deployment marked revoked is erased as soon as it is read.
  */
-import { Effect, Option, Struct } from "effect"
+import { Effect, Option, String as Str, Struct } from "effect"
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { ConnectionState } from "#src/connection/state.ts"
 import { ConnectionStore } from "#src/connection/storage.ts"
@@ -55,15 +55,18 @@ const network: { token: TokenReply; duringToken: () => Promise<void>; tokenReque
   tokenRequests: NO_REQUESTS,
 }
 
+/** What the storage holds under a key. */
+type StoredValue = Awaited<ReturnType<Storage["get"]>>
+
 /** A Durable Object's storage in memory, with its alarm. */
 interface FakeStorage {
   readonly storage: Storage
-  readonly entries: Map<string, unknown>
+  readonly entries: Map<string, StoredValue>
   readonly alarm: { scheduled: Option.Option<number> }
 }
 
-const fakeStorage = (stored: unknown): FakeStorage => {
-  const entries = new Map<string, unknown>([[STATE_KEY, structuredClone(stored)]])
+const fakeStorage = (stored: StoredValue): FakeStorage => {
+  const entries = new Map<string, StoredValue>([[STATE_KEY, structuredClone(stored)]])
   const alarm = { scheduled: Option.some(ALARM_AT) }
   const storage: Storage = {
     deleteAlarm: () => {
@@ -87,15 +90,15 @@ const fakeStorage = (stored: unknown): FakeStorage => {
   return { alarm, entries, storage }
 }
 
-const urlOf = (input: RequestInfo | URL): string => (input instanceof Request ? input.url : input.toString())
+const urlOf = (input: RequestInfo | URL): string => (typeof input === "object" && "url" in input ? input.url : input.toString())
 
 const scriptedFetch: typeof fetch = Object.assign(
   (input: RequestInfo | URL): Promise<Response> => {
     const url = urlOf(input)
-    if (url.endsWith("/.well-known/oauth-authorization-server")) {
+    if (Str.endsWith("/.well-known/oauth-authorization-server")(url)) {
       return Promise.resolve(Response.json(METADATA))
     }
-    if (url.endsWith("/token")) {
+    if (Str.endsWith("/token")(url)) {
       network.tokenRequests += ONE_REQUEST
       return network.duringToken().then(() => Response.json(network.token.body, { status: network.token.status }))
     }
@@ -114,7 +117,8 @@ const refusedRefresh = Effect.gen(function* refusedRefresh() {
   expect(fake.alarm.scheduled).toEqual(Option.none())
   // The token is dead already, so nothing is revoked at Hardcover; a later read finds no connection.
   expect(network.revocations).toBe(NO_REQUESTS)
-  expect(yield* new ConnectionStore(fake.storage).load()).toEqual(Option.none())
+  const value_1 = yield* new ConnectionStore(fake.storage).load()
+  expect(value_1).toEqual(Option.none())
 })
 
 const unavailableRefresh = Effect.gen(function* unavailableRefresh() {
@@ -169,7 +173,8 @@ const eraseDuringRefresh = Effect.gen(function* eraseDuringRefresh() {
 
 const legacyRevoked = Effect.gen(function* legacyRevoked() {
   const fake = fakeStorage(Struct.assign(STATE, { revoked: "invalid_grant: refresh token already used" }))
-  expect(yield* new ConnectionStore(fake.storage).load()).toEqual(Option.none())
+  const value_1 = yield* new ConnectionStore(fake.storage).load()
+  expect(value_1).toEqual(Option.none())
   expect([...fake.entries.keys()]).toEqual([])
   expect(fake.alarm.scheduled).toEqual(Option.none())
 })

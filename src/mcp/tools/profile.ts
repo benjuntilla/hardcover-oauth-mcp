@@ -8,7 +8,7 @@ import { Tool } from "effect/ai"
 import { call } from "#src/mcp/tools/common.ts"
 import { hardcoverTool } from "#src/mcp/define.ts"
 
-const librarianRoles = Schema.NullOr(Schema.Array(Schema.String)).annotate({
+const librarianRoles = Schema.String.pipe(Schema.Array, Schema.NullOr).annotate({
   description: "null when this connection may not read roles (read:me:roles not granted).",
 })
 

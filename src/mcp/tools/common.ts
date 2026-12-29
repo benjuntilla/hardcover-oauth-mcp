@@ -1,5 +1,5 @@
 /** Shared parameter schemas and helpers for the Hardcover tools. */
-import { Array as Arr, Effect, Option, Predicate, Schema, String as Str, Struct, pipe } from "effect"
+import { Array as Arr, DateTime, Effect, Option, Predicate, Schema, String as Str, Struct, pipe } from "effect"
 import { GoalMetric, JournalEvent, PrivacySetting, UserBookStatus } from "@hardcover/sdk"
 import type { GraphQL } from "effect/graphql"
 import type { Hardcover } from "#src/hardcover/sdk.ts"
@@ -98,6 +98,9 @@ const Status = Schema.Literals(["want_to_read", "currently_reading", "read", "pa
   description: "Reading status. ignored hides the book from recommendations.",
 })
 
+/** Today's date in UTC, as `YYYY-MM-DD`. */
+const today: Effect.Effect<string> = Effect.map(DateTime.now, DateTime.formatIsoDateUtc)
+
 /** Any JSON value returned from Hardcover. */
 const Json = Schema.Unknown
 const JsonList = Schema.Array(Schema.Unknown)
@@ -132,12 +135,12 @@ const run =
     })
 
 /** Hardcover's `[String]`: its items may be null too. */
-const Messages = Schema.Array(Schema.NullOr(Schema.String))
+const Messages = Schema.String.pipe(Schema.NullOr, Schema.Array)
 
 /** The validation fields every Hardcover mutation payload may carry. */
 const PayloadErrors = {
-  error: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  errors: Schema.optionalKey(Schema.NullOr(Messages)),
+  error: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  errors: Messages.pipe(Schema.NullOr, Schema.optionalKey),
 }
 
 /** A mutation payload schema with the validation fields added. */
@@ -218,4 +221,5 @@ export {
   readingStatus,
   run,
   Status,
+  today,
 }

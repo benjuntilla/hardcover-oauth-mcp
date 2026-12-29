@@ -20,12 +20,13 @@ const START_AGAIN = "Start connecting again from your MCP client."
 const failurePage = (error: unknown): Effect.Effect<Response> => {
   if (error instanceof AuthorizationError) {
     const location = pipe(Option.fromNullishOr(error.redirectTo), Option.filter(Str.isNonEmpty))
-    return Effect.succeed(
-      Option.match(location, {
+    return location.pipe(
+      Option.match({
         onNone: () =>
           html({ body: messagePage({ detail: START_AGAIN, message: error.description, title: "Can't continue" }), status: BAD_REQUEST }),
         onSome: (to) => redirect({ location: to }),
       }),
+      Effect.succeed,
     )
   }
   if (error instanceof CimdFetchError) {

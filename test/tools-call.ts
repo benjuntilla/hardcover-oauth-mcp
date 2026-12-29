@@ -16,7 +16,7 @@ class ToolCallFailed extends Schema.TaggedError<ToolCallFailed, { readonly brand
 const ToolResult = Schema.Struct({
   content: Schema.Array(Schema.Struct({ text: Schema.String })),
   isError: Schema.Boolean,
-  structuredContent: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  structuredContent: Schema.optionalKey(Schema.JsonObject),
 })
 
 type ToolResultValue = typeof ToolResult.Type
@@ -41,20 +41,15 @@ const toolResult = (response: Response): Effect.Effect<ToolResultValue, ToolCall
 /**
  * Calls a tool over the sessionless 2026-07-28 revision.
  * @param {string} name The tool.
- * @param {Readonly<Record<string, unknown>>} args Its arguments.
+ * @param {Schema.JsonObject} args Its arguments.
  * @returns {Effect.Effect<ToolResultValue, ToolCallFailed | Schema.SchemaError, ToolHarness>} The tool result, error or not.
  */
 const callTool: {
-  (
-    args: Readonly<Record<string, unknown>>,
-  ): (name: string) => Effect.Effect<ToolResultValue, ToolCallFailed | Schema.SchemaError, ToolHarness>
-  (name: string, args: Readonly<Record<string, unknown>>): Effect.Effect<ToolResultValue, ToolCallFailed | Schema.SchemaError, ToolHarness>
+  (args: Schema.JsonObject): (name: string) => Effect.Effect<ToolResultValue, ToolCallFailed | Schema.SchemaError, ToolHarness>
+  (name: string, args: Schema.JsonObject): Effect.Effect<ToolResultValue, ToolCallFailed | Schema.SchemaError, ToolHarness>
 } = Function.dual(
   DATA_FIRST_ARITY,
-  (
-    name: string,
-    args: Readonly<Record<string, unknown>>,
-  ): Effect.Effect<ToolResultValue, ToolCallFailed | Schema.SchemaError, ToolHarness> =>
+  (name: string, args: Schema.JsonObject): Effect.Effect<ToolResultValue, ToolCallFailed | Schema.SchemaError, ToolHarness> =>
     post({
       body: { id: REQUEST_ID, jsonrpc: "2.0", method: TOOL_CALL, params: { _meta: META, arguments: args, name } },
       headers: { "mcp-method": TOOL_CALL, "mcp-name": name, "mcp-protocol-version": PROTOCOL },

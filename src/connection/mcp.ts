@@ -62,7 +62,7 @@ class McpServers {
     const key = pipe(grant.scopes, Arr.sortBy(Order.String), Arr.prepend(origin), Arr.join(" "))
     return Option.getOrElse(Option.fromNullishOr(this.#servers.get(key)), () => {
       const session = {
-        hardcover: makeHardcover(this.#options, state.hcUserId),
+        hardcover: makeHardcover({ source: this.#options, userId: state.hcUserId }),
         hcUserId: state.hcUserId,
         librarianRoles: grant.librarianRoles,
         scopes: new Set(grant.scopes),

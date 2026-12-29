@@ -26,7 +26,7 @@ const OptionalId = (description: string): Schema.optionalKey<Schema.Int> => Sche
 const OptionalDate = (description: string): Schema.optionalKey<Schema.String> => Schema.optionalKey(DateString(description))
 const ClearableId = Schema.NullOr(Id("Edition id, or null for none."))
 const OptionalClearableId = Schema.optionalKey(ClearableId)
-const OptionalText = Schema.optionalKey(Schema.NullOr(Schema.String))
+const OptionalText = Schema.String.pipe(Schema.NullOr, Schema.optionalKey)
 const Percent = Schema.Finite.check(Schema.isBetween({ maximum: MAX_PERCENT, minimum: MIN_PERCENT }))
 const OptionalPercent = Schema.optionalKey(Percent)
 const AudioPosition = NonNegativeInt.annotate({ description: "Audiobook position." })

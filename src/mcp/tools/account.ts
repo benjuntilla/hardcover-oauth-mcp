@@ -180,7 +180,7 @@ const accountHandlers = {
     ) {
       return yield* HardcoverError.make({ kind: "invalid", message: "Pass every pin id once, first to last." })
     }
-    yield* Effect.forEach(params.pinIds, movePin)
+    yield* Effect.forEach(params.pinIds, movePin, { concurrency: 1 })
     return { pins: (yield* pinsOf).pins }
   }),
 

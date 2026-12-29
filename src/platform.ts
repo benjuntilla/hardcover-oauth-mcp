@@ -15,9 +15,13 @@ const withCurrentFetch = (client: HttpClient.HttpClient): HttpClient.HttpClient 
   HttpClient.transformResponse(client, (response) => Effect.provideService(response, FetchHttpClient.Fetch, globalThis.fetch))
 
 /** Effect's fetch client, without trace headers. */
-const Http: Layer.Layer<HttpClient.HttpClient> = Layer.effect(HttpClient.HttpClient)(
-  Effect.service(HttpClient.HttpClient).pipe(Effect.map(withCurrentFetch)),
-).pipe(Layer.provide(FetchHttpClient.layer), Layer.merge(Layer.succeed(Tracer.DisablePropagation, true)))
+const Http: Layer.Layer<HttpClient.HttpClient> = HttpClient.HttpClient.pipe(
+  Effect.service,
+  Effect.map(withCurrentFetch),
+  Layer.effect(HttpClient.HttpClient),
+  Layer.provide(FetchHttpClient.layer),
+  Layer.merge(Layer.succeed(Tracer.DisablePropagation, true)),
+)
 
 /** Effect's `Crypto` on the Web Crypto API that Workers provide. */
 const WebCrypto: Layer.Layer<Crypto.Crypto> = Layer.succeed(
@@ -33,8 +37,9 @@ const WebCrypto: Layer.Layer<Crypto.Crypto> = Layer.succeed(
 )
 
 /** The runtime, built on first use. */
-const platform: ManagedRuntime.ManagedRuntime<Crypto.Crypto | HttpClient.HttpClient, never> = ManagedRuntime.make(
-  Layer.merge(Http, WebCrypto),
+const platform: ManagedRuntime.ManagedRuntime<Crypto.Crypto | HttpClient.HttpClient, never> = Http.pipe(
+  Layer.merge(WebCrypto),
+  ManagedRuntime.make,
 )
 
 /**
