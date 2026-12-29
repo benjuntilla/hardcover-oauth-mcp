@@ -26,6 +26,30 @@ const rpcError = (options: { readonly id?: string | number | null; readonly code
   jsonrpc: JSON_RPC_VERSION,
 })
 
+interface ToolErrorBody {
+  readonly id: string | number
+  readonly jsonrpc: string
+  readonly result: {
+    readonly content: ReadonlyArray<{ readonly text: string; readonly type: "text" }>
+    readonly isError: true
+    readonly resultType: "complete"
+  }
+}
+
+/**
+ * The answer to a tool call that failed, which clients show to the model. `resultType` is required from protocol
+ * 2026-07-28 on; older ones allow extra fields.
+ * @param {object} options The failure.
+ * @param {string | number} options.id The request id.
+ * @param {string} options.message What the model should know.
+ * @returns {ToolErrorBody} The response body.
+ */
+const toolError = (options: { readonly id: string | number; readonly message: string }): ToolErrorBody => ({
+  id: options.id,
+  jsonrpc: JSON_RPC_VERSION,
+  result: { content: [{ text: options.message, type: "text" }], isError: true, resultType: "complete" },
+})
+
 /**
  * A JSON response. Extra headers are copied, then `content-type` is set.
  * @param {object} options The response.
@@ -66,4 +90,4 @@ const reauthorize = (options: { readonly request: Request; readonly description:
  * Application module, not a public API.
  * @internal
  */
-export { json, reauthorize, rpcError }
+export { json, reauthorize, rpcError, toolError }

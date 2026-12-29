@@ -21,6 +21,9 @@ const INSTRUCTIONS = [
   "Status ids: 1 Want to Read, 2 Currently Reading, 3 Read, 4 Paused, 5 Did Not Finish.",
   "Prefer the specific tools; for anything they don't cover, use hardcover_find_operations and hardcover_describe_type",
   "to look up the GraphQL schema, then hardcover_query, hardcover_mutate, or hardcover_delete.",
+  "Hardcover limits each account's requests per minute and per day, shared by all the user's apps, and every top-level GraphQL",
+  "field counts as one. Before a large job, check requestsLeftToday in hardcover_me and tell the user if it may not be enough.",
+  "When a tool says a limit is used up, stop and wait as long as it says.",
   "Tools whose title says (Supporter) need a paid Hardcover membership; (Librarian) needs a librarian role.",
 ] as const
 

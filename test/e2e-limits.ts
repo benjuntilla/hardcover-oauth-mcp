@@ -16,6 +16,7 @@ import { toolNames } from "#test/e2e-cases.ts"
 const FORBIDDEN = 403
 const FIRST_TRY = 1
 const MCP_ATTEMPTS = 130
+const OK = 200
 const RATE_LIMITED = 429
 const REFUSED_AGAIN = 5
 const REGISTER_ATTEMPTS = 12
@@ -109,6 +110,13 @@ const accountLimit = Effect.gen(function* limitAccount() {
   const last = yield* request.pipe(Effect.tap(discardBody), Effect.repeat(untilLimited(MCP_ATTEMPTS)))
   expect(last.pipe(retryAfterOf, Option.getOrUndefined)).toBe(RETRY_AFTER)
   expect((yield* request.pipe(Effect.repeat(refusedAgain))).status).toBe(RATE_LIMITED)
+
+  // A tool call's refusal reaches the model.
+  const response = yield* bookTitle(session.tokens.access_token)
+  expect(response.status).toBe(OK)
+  const { result } = yield* decodeJson({ response, schema: ToolResult })
+  expect(result.isError).toBe(true)
+  expect(result.content.at(0)?.text).toContain("Wait a minute")
 })
 
 const registrationLimit = Effect.gen(function* limitRegistration() {
