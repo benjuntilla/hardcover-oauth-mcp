@@ -24,6 +24,8 @@ const DAILY_WAIT_SECONDS = 5000
 const RETRY_AFTER_SECONDS = 7
 /** One more than the guard allows. */
 const TOO_MANY_FIELDS = 11
+/** Each level spreads the next one twice. */
+const NESTED_FRAGMENTS = 16
 const FIRST_ID = 1
 const CHUNK_BYTES = 65_536
 const ONE_BYTE = 1
@@ -79,6 +81,16 @@ describe("guard", () => {
         expect(tooMany).toContain("11 top-level fields")
         const fragment = yield* accepted("query { ...F } fragment F on query_root { me { id } books_by_pk(id: 1) { id } }")
         expect(fragment.rootFields).toEqual(["me", "books_by_pk"])
+      }),
+    ))
+
+  test("collects a fragment once, however often it is spread", () =>
+    Effect.runPromise(
+      Effect.gen(function* repeatedFragments() {
+        const nested = Arr.makeBy(NESTED_FRAGMENTS, (level) => `fragment F${level} on query_root { ...F${level + 1} ...F${level + 1} }`)
+        const document = `query { ...F0 } ${pipe(nested, Arr.join(" "))} fragment F${NESTED_FRAGMENTS} on query_root { me { id } }`
+        const inspection = yield* accepted(document)
+        expect(inspection.rootFields).toEqual(["me"])
       }),
     ))
 
