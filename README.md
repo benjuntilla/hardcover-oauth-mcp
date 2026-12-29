@@ -131,7 +131,7 @@ Kinds: read, write (adds or changes data), and delete. A tool appears only if yo
 
 <!-- tools:start (mise run docs:tools) -->
 <details>
-<summary>All 61 tools</summary>
+<summary>All 62 tools</summary>
 
 | Tool | What it does | Kind | Scopes | Needs |
 | --- | --- | --- | --- | --- |
@@ -148,6 +148,7 @@ Kinds: read, write (adds or changes data), and delete. A tool appears only if yo
 | `hardcover_get_author` | Get an author | read | `read:catalog` |  |
 | `hardcover_get_series` | Get a series | read | `read:catalog` |  |
 | `hardcover_trending_books` | Trending books | read | `read:catalog` |  |
+| `hardcover_fastest_growing_books` | Fastest growing books | read | `read:catalog` |  |
 | `hardcover_similar_books` | Similar books | read | `read:catalog` |  |
 | `hardcover_list_vibes` | List your vibes | read | `read:vibes` |  |
 | `hardcover_create_vibe` | Create a vibe | write | `write:vibes` | Supporter |

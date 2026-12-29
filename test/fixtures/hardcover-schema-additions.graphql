@@ -1,0 +1,38 @@
+# What Hardcover's production API has but its published docs, and so hardcover-schema.graphql, don't yet. Copied from
+# api-snapshot/schema.graphql in hardcoverapp/hardcover-sdk. Remove a type here once `mise run schema:sync` brings it in.
+
+extend type query_root {
+  """books_growth"""
+  books_growth(limit: Int, offset: Int, window: BookGrowthWindow): BookGrowthType
+}
+
+type BookGrowthEntryType {
+  book: books
+  book_id: Int!
+  current_count: Int!
+  gained: Int!
+  history: [BookGrowthHistoryPointType]
+  percent: Float
+  prior_count: Int
+  score: Float!
+  start_count: Int!
+  start_on: date!
+}
+
+type BookGrowthHistoryPointType {
+  count: Int!
+  date: date!
+}
+
+type BookGrowthType {
+  as_of: date
+  books: [BookGrowthEntryType]
+  error: String
+  since: date
+}
+
+enum BookGrowthWindow {
+  month
+  week
+  year
+}

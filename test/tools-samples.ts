@@ -25,6 +25,7 @@ const SAMPLES: Readonly<Record<string, Schema.JsonObject>> = {
   hardcover_delete_read: { readId: 5 },
   hardcover_delete_review: { bookId: 100 },
   hardcover_describe_type: { name: "[user_books!]!" },
+  hardcover_fastest_growing_books: { limit: 5, period: "month" },
   hardcover_find_operations: { kind: "mutation", search: "goal" },
   hardcover_follow_user: { username: "friend" },
   hardcover_get_author: { slug: "frank-herbert" },

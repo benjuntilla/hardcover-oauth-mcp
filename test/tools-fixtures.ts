@@ -83,6 +83,20 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
   authors_by_pk: () => ({ id: 1, name: "Frank Herbert" }),
   books: () => [{ id: DUNE_ID, slug: "dune", title: "Dune" }],
   books_by_pk: () => ({ id: DUNE_ID, slug: "dune", title: "Dune" }),
+  books_growth: () => ({
+    as_of: "2026-12-28",
+    books: [
+      {
+        book: { id: DUNE_ID, slug: "dune", title: "Dune" },
+        current_count: 150,
+        gained: 50,
+        history: [{ count: 150, date: "2026-12-28" }],
+        start_count: 100,
+      },
+    ],
+    error: JSON_NULL,
+    since: "2026-12-21",
+  }),
   books_trending: () => ({ error: JSON_NULL, ids: [DUNE_ID] }),
   delete_followedUser: () => ({ error: JSON_NULL, id: 1 }),
   delete_goal: () => ({ errors: JSON_NULL, id: JSON_NULL }),

@@ -94,6 +94,14 @@ const trendingRows = Effect.gen(function* trendingRows() {
   expect(result.structuredContent?.books).toEqual([{ id: 100, slug: "dune", title: "Dune" }])
 })
 
+const growingRows = Effect.gen(function* growingRows() {
+  const result = yield* callTool("hardcover_fastest_growing_books", {})
+  const [first] = yield* Schema.decodeUnknownEffect(Schema.Array(Schema.JsonObject))(result.structuredContent?.books)
+  expect(first).toMatchObject({ book: { id: 100, slug: "dune", title: "Dune" }, currentCount: 150, gained: 50, startCount: 100 })
+  expect(first).not.toHaveProperty("history")
+  expect(result.structuredContent).toMatchObject({ asOf: "2026-12-28", since: "2026-12-21" })
+})
+
 const NAMED_ROW = 32
 const UNNAMED_ROW = 31
 const FIRST_POSITION = 0
@@ -165,6 +173,7 @@ const BEHAVIOURS = [
   ["the fake client rejects GraphQL that doesn't match the schema", schemaRejections],
   ["reorder only moves rows whose position changes", reorder],
   ["trending books keep the fields Hardcover returns", trendingRows],
+  ["growing books keep their counts but not the daily history", growingRows],
   ["operation search puts exact names first and understands request verbs", operationSearch],
   ["a missing type suggests the closest names first", typeSuggestions],
 ] as const
