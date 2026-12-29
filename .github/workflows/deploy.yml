@@ -12,36 +12,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
-    name: Check
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  checks:
+    name: Checks
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-      - run: mise run check
-
-  e2e:
-    name: End-to-end tests
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-      - run: mise run test:e2e
+    uses: ./.github/workflows/checks.yml
 
   deploy:
     name: Deploy to prod
-    needs: e2e
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
