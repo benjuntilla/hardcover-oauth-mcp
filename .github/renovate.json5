@@ -15,6 +15,5 @@
     { matchManagers: ["bun"], matchUpdateTypes: ["minor", "patch"], groupName: "bun" },
     { matchManagers: ["github-actions"], matchUpdateTypes: ["minor", "patch"], groupName: "GitHub Actions" },
     { matchManagers: ["mise"], matchUpdateTypes: ["minor", "patch"], groupName: "mise tools" },
-    { matchDepNames: ["hk"], groupName: "hk" },
   ],
 }
