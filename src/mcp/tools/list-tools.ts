@@ -6,10 +6,12 @@ import { hardcoverTool } from "#src/mcp/define.ts"
 
 const DEFAULT_LIST_PAGE = 50
 const MAX_LIST_PAGE = 200
-const MIN_POSITION = 1
+const MIN_POSITION = 0
 const MIN_BOOKS = 1
 
-const Position = Schema.Int.check(Schema.isGreaterThanOrEqualTo(MIN_POSITION))
+const Position = Schema.Int.check(Schema.isGreaterThanOrEqualTo(MIN_POSITION)).annotate({
+  description: "Place on the list. The first book is 0.",
+})
 const ListId = Id("List id.")
 const BookId = Id("Book id.")
 const EditionId = Id("Edition id.")
@@ -107,7 +109,8 @@ const RemoveFromList = hardcoverTool({
 
 const ReorderList = hardcoverTool({
   description:
-    "Sets the order of books on one of the user's lists. Pass book ids in the new order; books left out keep their relative order after them.",
+    "Sets the order of books on one of the user's lists. Pass book ids in the new order; books left out keep their relative order after them. " +
+    "Positions in the result start at 0.",
   kind: "update",
   name: "hardcover_reorder_list",
   parameters: Schema.Struct({ bookIds: BookIds, listId: ListId }),
