@@ -1,6 +1,6 @@
 {
-  // The site's own project, for `.astro` files. Astro's JSX types load the browser's, so in tsconfig.json they would
-  // let Worker code use `document` and `window`.
+  // The site's `.astro` files and the TypeScript they import. This is apart from tsconfig.json because Astro's JSX types
+  // load the browser's, which would let Worker code use `document` and `window`.
   // It is not site/tsconfig.json because oxlint would load it for site/routes.ts, and by default oxlint runs no content mappers.
   "extends": "./tsconfig.json",
   "include": ["site/**/*.astro", "site/**/*.ts"],
