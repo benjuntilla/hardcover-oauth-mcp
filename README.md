@@ -216,7 +216,6 @@ You need [mise](https://mise.jdx.dev), a Cloudflare account, and a Hardcover acc
 git clone https://github.com/benjuntilla/hardcover-oauth-mcp
 cd hardcover-oauth-mcp
 mise install
-cp .env.example .env
 ```
 
 ### 2. Register a Hardcover app
@@ -228,7 +227,14 @@ Create one at [hardcover.app/account/developer-apps/new](https://hardcover.app/a
 - **Scopes this app may request:** `read:me:content read:me:roles read:catalog read:library write:library write:reviews read:journal read:lists write:lists read:goals write:goals read:users read:social write:social read:notifications write:notifications read:prompts write:prompts read:vibes write:vibes read:account write:catalog:append write:catalog:edit write:catalog:map openid offline_access`. Leave `all` unticked, since it would also cover scopes Hardcover adds later.
 - **Device Authorization Grant:** off.
 
-Put the client id and secret into `.env` as `HARDCOVER_CLIENT_ID` and `HARDCOVER_CLIENT_SECRET`. Hardcover shows the secret only once.
+Save this as `.env.local`:
+
+```sh
+HARDCOVER_CLIENT_ID=varlock(prompt)
+HARDCOVER_CLIENT_SECRET=varlock(prompt)
+```
+
+Then run `bun varlock load`. [varlock](https://varlock.dev) asks for the client id and secret and replaces each `varlock(prompt)` with the encrypted value, which only this machine can decrypt. Hardcover shows the secret only once. `.env.schema` describes both variables, and environment variables of the same name take precedence.
 
 ### 3. Configure
 
@@ -272,7 +278,7 @@ Connect the same way as [the public instance](#quick-start), with `https://<your
 
 ## Run locally
 
-With the app and `.env` from steps 1 and 2 above, the whole flow works on your machine:
+With the app and `.env.local` from steps 1 and 2 above, the whole flow works on your machine:
 
 1. Run `mise run dev`. It serves the Worker in workerd at `http://localhost:1337`, with local KV and Durable Objects, and reloads on code changes. It builds the static pages (`README.md`, `PRIVACY.md`, `TERMS.md`, `SECURITY.md`, and `site/`) once at start, so restart it to see changes to them. You don't need a Cloudflare account.
 2. Connect a client on the same machine to `http://localhost:1337/mcp`, for example `claude mcp add --transport http hardcover-local http://localhost:1337/mcp`.

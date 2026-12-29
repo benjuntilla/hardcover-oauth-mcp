@@ -9,7 +9,7 @@ import type { Layer } from "effect"
 import { MOCK_URL } from "#test/e2e-config.ts"
 import { providers } from "alchemy/Cloudflare"
 
-/** Only the mock's credentials, not `.env`'s, which Bun also loads into the process environment. */
+/** Only the mock's credentials, not real ones from the process environment. */
 const credentials: Layer.Layer<never> = ConfigProvider.layer(
   ConfigProvider.fromUnknown({ HARDCOVER_CLIENT_ID: "test-id", HARDCOVER_CLIENT_SECRET: "test-secret" }),
 )

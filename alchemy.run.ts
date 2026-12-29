@@ -43,7 +43,7 @@ class Deployment extends Context.Service<Deployment, DeploymentSettings>()("hard
 
 /**
  * Deployments by stage (`--stage`). `prod` is the public instance; for your own, edit it or add a stage. `local` is
- * `mise run dev`. The e2e tests bring their own (test/e2e.run.ts). The Hardcover app's credentials come from `.env`.
+ * `mise run dev`. The e2e tests bring their own (test/e2e.run.ts). `.env.schema` describes the credentials.
  */
 const DEPLOYMENTS: Readonly<Record<string, DeploymentSettings>> = {
   local: { allowedUsers: ["*"] },

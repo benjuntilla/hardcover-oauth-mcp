@@ -1,5 +1,6 @@
 # Project toolchain and tasks. `mise install` once (it also installs dependencies), then `mise run <task>`.
-# Alchemy owns build, local dev, and deploys; every task below wraps it or Bun.
+# Alchemy owns build, local dev, and deploys; every task below wraps it or Bun. Alchemy commands that load the stack
+# need the credentials in .env.schema, so they run through varlock, which stops them if one is missing.
 
 [tools]
 actionlint = "1.7.12"
@@ -19,20 +20,20 @@ run = ["bun install --frozen-lockfile", "vale sync", "hk install --mise"]
 [tasks.dev]
 description = "Run the Worker locally at http://localhost:1337 (workerd, local KV, and Durable Objects)"
 depends = ["install"]
-run = "bun alchemy dev --stage local"
+run = "bun varlock run --inject vars -- bun alchemy dev --stage local"
 
 [tasks.deploy]
 description = "Deploy to Cloudflare. Extra arguments go to `alchemy deploy`, e.g. `mise run deploy --stage prod`"
 depends = ["install"]
-run = "bun alchemy deploy"
+run = "bun varlock run --inject vars -- bun alchemy deploy"
 
 [tasks.destroy]
 description = "Delete every Cloudflare resource of a stage, e.g. `mise run destroy --stage prod`"
-run = "bun alchemy destroy"
+run = "bun varlock run --inject vars -- bun alchemy destroy"
 
 [tasks.logs]
 description = "Tail Worker logs, e.g. `mise run logs --stage prod`"
-run = "bun alchemy logs --tail"
+run = "bun varlock run --inject vars -- bun alchemy logs --tail"
 
 [tasks.typecheck]
 description = "Type-check with bun check (same diagnostics as TypeScript 7's tsc, about 3x faster), then the site's Astro components"

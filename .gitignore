@@ -2,7 +2,7 @@ node_modules/
 .alchemy/
 .env
 .env.*
-!.env.example
+!.env.schema
 .dev.vars
 *.log
 /.amp/in/
