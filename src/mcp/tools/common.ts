@@ -128,7 +128,7 @@ const run =
     Effect.gen(function* runOperation() {
       const session = yield* Session
       const encoded = yield* Schema.encodeEffect(operation.variables)(variables).pipe(Effect.orDie)
-      const data = yield* sdk(() => session.hardcover.client.graphql(operation.document, encoded))
+      const data = yield* sdk({ attempt: () => session.hardcover.client.graphql(operation.document, encoded), waits: session.waits })
       return yield* Schema.decodeUnknownEffect(operation.result)(data).pipe(
         Effect.catchTag("SchemaError", () => Effect.die(`Hardcover's response to ${operation.name} did not match the expected shape`)),
       )
@@ -187,11 +187,11 @@ const payload = <Value extends Readonly<{ error?: string | null; errors?: Readon
  */
 /**
  * Runs one SDK call for the signed-in connection.
- * @param {Function} use The call, given the connection's client and user id.
+ * @param {Function} request The call, given the connection's client and user id.
  * @returns {Effect.Effect} The call's result.
  */
-const call = <Result>(use: (connection: Hardcover) => Promise<Result>): Effect.Effect<Result, HardcoverError, Session> =>
-  Effect.flatMap(Session, (session) => sdk(() => use(session.hardcover)))
+const call = <Result>(request: (connection: Hardcover) => Promise<Result>): Effect.Effect<Result, HardcoverError, Session> =>
+  Effect.flatMap(Session, (session) => sdk({ attempt: () => request(session.hardcover), waits: session.waits }))
 
 const first = <Row>(options: Readonly<{ rows: ReadonlyArray<Row>; what: string }>): Effect.Effect<Row, HardcoverError> =>
   Option.match(Arr.head(options.rows), {

@@ -1,7 +1,9 @@
 import { Context } from "effect"
 import type { Hardcover } from "#src/hardcover/sdk.ts"
+import type { WaitBudget } from "#src/hardcover/wait-limit.ts"
 
-interface SessionShape {
+/** What every request on a connection shares. */
+interface ConnectionSession {
   readonly hcUserId: number
   readonly username: string
   readonly scopes: ReadonlySet<string>
@@ -9,6 +11,11 @@ interface SessionShape {
   readonly librarianRoles: ReadonlyArray<string> | null
   /** The connection's SDK client. Raw GraphQL tools use `client.graphql`. */
   readonly hardcover: Hardcover
+}
+
+interface SessionShape extends ConnectionSession {
+  /** How long this request may still wait for Hardcover's rate limit. */
+  readonly waits: WaitBudget
 }
 
 /**
@@ -24,3 +31,8 @@ class Session extends Context.Service<Session, SessionShape>()("hardcover-oauth-
  * @internal
  */
 export { Session }
+/**
+ * Application module, not a public API.
+ * @internal
+ */
+export type { ConnectionSession }

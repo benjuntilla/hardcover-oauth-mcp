@@ -10,6 +10,7 @@ import type { HardcoverClientOptions } from "@hardcover/sdk"
 import { ME } from "#test/tools-fixtures.ts"
 import { makeFakeHardcover } from "#test/tools-fake.ts"
 import { makeMcpHandler } from "#src/mcp/server.ts"
+import { waitLimited } from "#src/hardcover/wait-limit.ts"
 
 /** A self-hosted deployment's address, so URLs that assume localhost or the hosted server fail the tests. */
 const MCP_ORIGIN = "https://mcp.example.test"
@@ -74,7 +75,7 @@ const toolHarness = (scopes: ReadonlySet<string>): Layer.Layer<ToolHarness> =>
             }).pipe(Effect.catch(failure), Effect.flatMap(encode)),
           ),
       }
-      const client = new HardcoverClient({ endpoint: "https://example.test/graphql", token: "test", transport })
+      const client = new HardcoverClient({ endpoint: "https://example.test/graphql", token: "test", ...waitLimited(transport) })
       const session = {
         hardcover: { client, userId: ME },
         hcUserId: ME,
