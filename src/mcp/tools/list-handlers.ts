@@ -12,7 +12,6 @@ const EMPTY_COUNT = 0
 const FOLLOWED_LIMIT = 100
 const REORDER_PAGE = 1000
 const REMOVED_COUNT = 1
-const POSITION_OFFSET = 1
 const MISSING_SEPARATOR = ", "
 
 const bookLabel = (bookId: number): string => `${bookId}`
@@ -31,7 +30,7 @@ const rowId =
 
 const placed = (bookId: number, index: number): { readonly bookId: number; readonly position: number } => ({
   bookId,
-  position: index + POSITION_OFFSET,
+  position: index,
 })
 
 const unnamedRows = (rows: ReadonlyArray<ListBookRow>, named: ReadonlySet<number>): ReadonlyArray<number> =>
