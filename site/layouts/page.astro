@@ -32,7 +32,11 @@ const current = (href: string): Readonly<Record<string, string>> => (href === ro
   <body>
     <header>
       <nav>
-        {NAV.map((link) => <a href={link.href} {...current(link.href)}>{link.label}</a>)}
+        {NAV.map((link) => (
+          <a href={link.href} {...current(link.href)}>
+            {link.label}
+          </a>
+        ))}
       </nav>
     </header>
     <main>

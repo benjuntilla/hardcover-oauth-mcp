@@ -17,7 +17,7 @@ import { indexOperations, indexTypes } from "#root/scripts/sync-index.ts"
 import { FetchHttpClient } from "effect/http"
 import { buildSchema } from "graphql"
 
-const PINNED = "63fcedf3766d22b8f3bc6dc113a592e47a5ae69c"
+const PINNED = "48aaa9e8b83449b72e76a651c3d6bd7450c8f5e7"
 const ARG_INDEX = 2
 const KILOBYTE = 1024
 const SCHEMA_PATH = "schema.graphql"

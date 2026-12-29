@@ -3,7 +3,7 @@
  * or an empty value deletes the cookie, matching the browser; the `Cookie`
  * header sends each value exactly as the server set it.
  */
-import { Duration, Predicate, Record as Rec, String as Str } from "effect"
+import { Array as Arr, Duration, Predicate, Record as Rec, String as Str } from "effect"
 import { Cookies } from "effect/http"
 import type { HttpClientResponse } from "effect/http"
 
@@ -19,6 +19,8 @@ const live = (cookie: Cookies.Cookie): boolean => {
   return !expired && Str.isNonEmpty(cookie.valueEncoded)
 }
 
+const byName = (jar: Jar): Readonly<Record<string, Cookies.Cookie>> => Rec.fromIterableWith(jar.cookies, (cookie) => [cookie.name, cookie])
+
 const newer = (_stored: Cookies.Cookie, received: Cookies.Cookie): Cookies.Cookie => received
 
 /**
@@ -30,7 +32,7 @@ const newer = (_stored: Cookies.Cookie, received: Cookies.Cookie): Cookies.Cooki
  * @returns {Jar} The updated cookies.
  */
 const absorb = (options: { readonly jar: Jar; readonly response: HttpClientResponse.HttpClientResponse }): Jar =>
-  Cookies.fromReadonlyRecord(Rec.filter(Rec.union(options.jar.cookies, options.response.cookies.cookies, newer), live))
+  Cookies.fromIterable(Arr.filter(Rec.values(Rec.union(byName(options.jar), byName(options.response.cookies), newer)), live))
 
 const cookieHeader = (jar: Jar): string => Cookies.toCookieHeader(jar)
 

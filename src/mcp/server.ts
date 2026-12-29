@@ -117,9 +117,12 @@ const makeMcpHandler = (options: {
       }),
     ),
   )
+  // Tools read the connection per request, so it comes from middleware rather than a layer.
+  const withSession = McpServer.middleware<{ provides: Session }>()((handler) => Effect.provideService(handler, Session, session))
   // The handlers layer covers every tool; registration only looks up the ones in this toolkit.
   const toolkit = Toolkit.make(...tools)
   const app = McpServer.toolkit(toolkit).pipe(
+    Layer.provide(withSession.layer),
     Layer.provideMerge(HardcoverToolkitLive),
     Layer.provideMerge(
       McpServer.layerHttp({
@@ -133,7 +136,6 @@ const makeMcpHandler = (options: {
         websiteUrl: SERVER_INFO.websiteUrl,
       }),
     ),
-    Layer.provide(Layer.succeed(Session, session)),
     Layer.provide(HttpServer.layerServices),
     Layer.provide(ReportDefects),
     Layer.provideMerge(SyncScheduler),
