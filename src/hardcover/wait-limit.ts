@@ -6,7 +6,8 @@
  * something else. The refused request was never sent, or Hardcover answered it with a 429, so retrying is safe.
  *
  * Once a call has changed something it may wait as long as it needs. A change made of several requests, such as
- * reordering a list, would otherwise be left half done. The daily limit is the exception, since it can take hours.
+ * reordering a list, would otherwise be left half done. The daily limit is the exception, since it can take hours, and
+ * so is a call that can stop between its changes.
  *
  * After a 429, no connection of the account sends anything more until the limit it names has reset. The SDK alone would
  * send a request for every later call. Hardcover bans the IP address of clients that do that, and this server's users
@@ -53,11 +54,17 @@ interface Cooldown {
 /** What one tool call has waited so far, and whether it has changed anything. */
 class WaitBudget {
   #changed = false
+  #limited = false
   #waitedMs = NO_WAIT
 
   /** From now on the call may wait as long as it needs, except for the daily limit. */
   public recordChange(): void {
     this.#changed = true
+  }
+
+  /** For a call that can stop between its changes: a change doesn't let it wait longer. */
+  public keepLimit(): void {
+    this.#limited = true
   }
 
   /**
@@ -66,7 +73,7 @@ class WaitBudget {
    * @throws {RateLimitError} When the call would have waited too long in total.
    */
   public spend({ ms, window }: Wait): void {
-    const mayWaitLonger = this.#changed && window === "burst"
+    const mayWaitLonger = this.#changed && !this.#limited && window === "burst"
     if (!mayWaitLonger && this.#waitedMs + ms > MAX_WAIT_MS) {
       const seconds = Math.ceil(ms / MS_PER_SECOND)
       throw new RateLimitError(`Hardcover has no room for this request for ${seconds} seconds`, seconds, window, undefined, undefined)

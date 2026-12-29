@@ -19,6 +19,7 @@ import {
   Rating,
   Sort,
 } from "./library-params.ts"
+import { BATCH_ADVICE, BatchResult, BookIds } from "./batch.ts"
 import { Id, Json, JsonList, Limit, Offset, Privacy, Status } from "./common.ts"
 import { Tool, Toolkit } from "effect/ai"
 import { Schema } from "effect"
@@ -73,18 +74,19 @@ const GetEntry = hardcoverTool({
 
 const SetStatus = hardcoverTool({
   description:
-    "Sets a book's status (want_to_read, currently_reading, read, paused, did_not_finish, ignored), adding it to the library if needed. " +
-    "Doesn't change dates or progress; use hardcover_update_progress and hardcover_mark_finished for those.",
+    "Gives one or more books a status (want_to_read, currently_reading, read, paused, did_not_finish, ignored), adding them to the " +
+    "library if needed. Doesn't change dates or progress; use hardcover_update_progress and hardcover_mark_finished for those. " +
+    BATCH_ADVICE,
   kind: "update",
   name: "hardcover_set_status",
   parameters: Schema.Struct({
-    bookId: Id("Book id."),
-    editionId: OptionalId("Edition being read (optional)."),
+    bookIds: BookIds,
+    editionId: OptionalId("Edition being read (optional). Only with a single book."),
     privacy: Schema.optionalKey(Privacy),
     status: Status,
   }),
   scopes: ["write:library", "read:library"],
-  success: EntryResult,
+  success: BatchResult({ added: Schema.Boolean, entry: Json }),
   title: "Set reading status",
 })
 
@@ -149,13 +151,13 @@ const UpdateEntry = hardcoverTool({
 })
 
 const RemoveFromLibrary = hardcoverTool({
-  description: "Deletes the user's library entry for a book, with its status, rating, review, and reading sessions.",
+  description: `Deletes the user's library entries for one or more books, with their status, rating, review, and reading sessions. ${BATCH_ADVICE}`,
   kind: "delete",
   name: "hardcover_remove_from_library",
-  parameters: Schema.Struct({ bookId: Id("Book id.") }),
+  parameters: Schema.Struct({ bookIds: BookIds }),
   scopes: ["write:library", "read:library"],
-  success: Schema.Struct({ removed: Schema.Boolean, userBookId: Schema.Int }),
-  title: "Remove a book from your library",
+  success: BatchResult({ userBookId: Schema.Int }),
+  title: "Remove books from your library",
 })
 
 const UpdateProgress = hardcoverTool({

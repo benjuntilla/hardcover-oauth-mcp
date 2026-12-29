@@ -163,7 +163,7 @@ Kinds: read, write (adds or changes data), and delete. A tool appears only if yo
 | `hardcover_delete_review` | Delete a review | delete | `write:library`, `write:reviews`, `read:library` |  |
 | `hardcover_update_library_entry` | Edit your entry for a book | write | `write:library`, `read:library` |  |
 | `hardcover_set_owned` | Mark an edition owned | write | `write:library`, `read:lists`, `write:lists` |  |
-| `hardcover_remove_from_library` | Remove a book from your library | delete | `write:library`, `read:library` |  |
+| `hardcover_remove_from_library` | Remove books from your library | delete | `write:library`, `read:library` |  |
 | `hardcover_add_read` | Add a reading session | write | `write:library`, `read:library` |  |
 | `hardcover_update_read` | Edit a reading session | write | `write:library`, `read:library` |  |
 | `hardcover_delete_read` | Delete a reading session | delete | `write:library`, `read:library` |  |
@@ -176,7 +176,7 @@ Kinds: read, write (adds or changes data), and delete. A tool appears only if yo
 | `hardcover_create_list` | Create a list | write | `write:lists` |  |
 | `hardcover_update_list` | Edit a list | write | `write:lists`, `read:lists` |  |
 | `hardcover_delete_list` | Delete a list | delete | `write:lists`, `read:lists` |  |
-| `hardcover_add_to_list` | Add a book to a list | write | `write:lists` |  |
+| `hardcover_add_to_list` | Add books to a list | write | `write:lists` |  |
 | `hardcover_remove_from_list` | Remove a book from a list | delete | `write:lists`, `read:lists` |  |
 | `hardcover_reorder_list` | Reorder a list | write | `write:lists`, `read:lists` |  |
 | `hardcover_list_goals` | List your reading goals | read | `read:goals` |  |
@@ -205,6 +205,8 @@ Kinds: read, write (adds or changes data), and delete. A tool appears only if yo
 The raw tools check each document's operation kind, root fields, needed scopes, and size (at most 10 top-level fields) before sending it. They also reject text operators Hardcover has disabled, such as `_like` and `_regex`. Mistakes come back as clear errors instead of using up your Hardcover rate limit. `hardcover_find_operations` and `hardcover_describe_type` search an index built from [Hardcover's API docs](https://github.com/hardcoverapp/hardcover-docs). `hardcover_find_operations` ranks operations by how well their names and return types match, so a phrase like "add a book to a list" works. For a type name that doesn't exist, `hardcover_describe_type` suggests the closest ones, so `UserBook` points to `user_books`.
 
 Hardcover's rate limits are per user, and every app shares them. Each user gets 60 requests a minute (bursts of 10, or 15 for Supporters) and 5,000 a day (50,000 for Supporters). Each top-level field costs one request. When a limit runs out, tools say how long to wait, and the server holds back that account's tool calls until the limit resets. Signing in still looks up the account. Hardcover temporarily bans IP addresses that keep sending requests after a `429`.
+
+`hardcover_remove_from_library`, `hardcover_set_status`, and `hardcover_add_to_list` take up to 15 books per call. Each book still costs a request. The result lists the books done, those that failed and why, and those not tried. A used-up limit, a revoked connection, or a missing permission stops the rest.
 
 ## Deploy your own
 

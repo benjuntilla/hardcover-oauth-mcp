@@ -103,7 +103,7 @@ const rowPosition = (rowId: number, position: number): string => `id: ${rowId} }
 
 const reorder = Effect.gen(function* reorder() {
   const result = yield* callTool("hardcover_reorder_list", { bookIds: [SEQUEL_ID], listId: 3 })
-  expect(result.structuredContent?.order).toEqual([{ bookId: SEQUEL_ID, position: 1 }])
+  expect(result.structuredContent?.order).toEqual([{ bookId: SEQUEL_ID, position: FIRST_POSITION }])
   const updates = yield* sent("SetListPositions")
   expect(updates.length).toBeGreaterThan(NO_CALLS)
   const document = updates[NO_CALLS]?.query ?? ""
@@ -140,6 +140,12 @@ const finishedReadLast = Effect.gen(function* finishedReadLast() {
   expect(result.structuredContent).toMatchObject({ entry: { userBookReads: [finished] }, read: finished })
   const changes = yield* sent("mutation")
   expect(changes.at(-1)?.query).toMatch(/\b(?:insert|update)_user_book_read\(/v)
+})
+
+const addFirst = Effect.gen(function* addFirst() {
+  yield* callTool("hardcover_add_to_list", { bookIds: [SEQUEL_ID], listId: 3, position: FIRST_POSITION }).pipe(Effect.flatMap(succeeded))
+  const [added] = yield* sent("insert_list_book")
+  expect(added?.variables).toMatchObject({ object: { position: FIRST_POSITION } })
 })
 
 const FoundOperations = Schema.Struct({ operations: Schema.Array(Schema.Struct({ kind: Schema.String, name: Schema.String })) })
@@ -196,6 +202,7 @@ const BEHAVIOURS = [
   ["the fake client rejects GraphQL that doesn't match the schema", schemaRejections],
   ["reorder only moves rows whose position changes", reorder],
   ["marking a book finished adds the read last, so a retry can't add a second one", finishedReadLast],
+  ["a book can be added first on a list", addFirst],
   ["trending books keep the fields Hardcover returns", trendingRows],
   ["operation search puts exact names first and understands request verbs", operationSearch],
   ["a missing type suggests the closest names first", typeSuggestions],
