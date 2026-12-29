@@ -205,33 +205,31 @@ interface LimitedTransport {
 const waitLimited = ({
   refusal,
   transport,
-}: LimitedTransport): { readonly sleep: (ms: number) => Promise<void>; readonly transport: Transport } => {
-  return {
-    // The SDK knows only its own client's limits. The account's block comes first, since it can last much longer.
-    sleep: (ms) =>
-      refusal.clear().pipe(
-        Effect.timed,
-        Effect.flatMap(([waited]) => pause({ ms: Math.max(ms - Duration.toMillis(waited), NO_WAIT), window: "burst" })),
-        Effect.runPromise,
-      ),
-    transport: {
-      // The request itself stays outside Effect: the SDK recognizes its transport's own failures.
-      send: (request) => {
-        const budget = running.getStore()
-        return Effect.runPromise(refusal.clear())
-          .then(() => transport.send(request))
-          .then((response) => {
-            if (response.status === HTTP_OK && isMutation(request.body)) {
-              budget?.recordChange()
-            }
-            return response.status === HTTP_TOO_MANY_REQUESTS
-              ? refusal.record(response).pipe(Effect.as(response), Effect.runPromise)
-              : response
-          })
-      },
+}: LimitedTransport): { readonly sleep: (ms: number) => Promise<void>; readonly transport: Transport } => ({
+  // The SDK knows only its own client's limits. The account's block comes first, since it can last much longer.
+  sleep: (ms) =>
+    refusal.clear().pipe(
+      Effect.timed,
+      Effect.flatMap(([waited]) => pause({ ms: Math.max(ms - Duration.toMillis(waited), NO_WAIT), window: "burst" })),
+      Effect.runPromise,
+    ),
+  transport: {
+    // The request itself stays outside Effect: the SDK recognizes its transport's own failures.
+    send: (request) => {
+      const budget = running.getStore()
+      return Effect.runPromise(refusal.clear())
+        .then(() => transport.send(request))
+        .then((response) => {
+          if (response.status === HTTP_OK && isMutation(request.body)) {
+            budget?.recordChange()
+          }
+          return response.status === HTTP_TOO_MANY_REQUESTS
+            ? refusal.record(response).pipe(Effect.as(response), Effect.runPromise)
+            : response
+        })
     },
-  }
-}
+  },
+})
 
 /**
  * Application module, not a public API.

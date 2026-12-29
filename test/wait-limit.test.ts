@@ -161,7 +161,7 @@ const keepsOwn = Effect.gen(function* keepsOwn() {
   const limited = scripted(refused, connection)
   const other = scripted(answered, connection)
   yield* refusal(limited.client)
-  const messages = yield* Effect.all([refusal(limited.client), refusal(other.client)])
+  const messages = yield* Effect.all([refusal(limited.client), refusal(other.client)], { concurrency: 1 })
   expect(messages).toEqual([expect.stringContaining("Wait 20 seconds"), expect.stringContaining("Wait 20 seconds")])
   expect(limited.sent()).toBe(ONE_REQUEST)
   expect(other.sent()).toBe(NO_REQUESTS)
