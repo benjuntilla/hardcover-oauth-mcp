@@ -4,7 +4,7 @@
  * expected kind, only root fields available to API tokens, at most 10 top-level fields (the smallest burst
  * limit), none of the disabled text operators, and the scopes every root field, gated column, and gated argument needs.
  */
-import { Array as Arr, Function, Option, Predicate, Result, pipe } from "effect"
+import { Array as Arr, Function, Option, Predicate, Result, Struct, pipe } from "effect"
 import type { DocumentNode, FragmentDefinitionNode, OperationDefinitionNode } from "graphql"
 import { GATED_ARGUMENTS, GATED_COLUMNS, OPERATIONS } from "#src/hardcover/api-index.ts"
 import { Kind, parse } from "graphql"
@@ -56,11 +56,20 @@ interface AcceptedInput {
   readonly usedKeys: ReadonlySet<string>
 }
 
-type GuardResult = { readonly inspection: Inspection; readonly ok: true } | { readonly message: string; readonly ok: false }
-
 type OperationKind = OperationDefinitionNode["operation"]
 
-const rejected = (message: string): GuardResult => ({ message, ok: false })
+/** What an operation is and asks for. The caller may have made up some of the names. */
+interface OperationShape {
+  readonly operation: OperationKind
+  readonly rootFields: ReadonlyArray<string>
+}
+
+type GuardResult =
+  | { readonly inspection: Inspection; readonly ok: true }
+  /** `shape` is none when the document has no single readable operation. */
+  | { readonly message: string; readonly ok: false; readonly shape: Option.Option<OperationShape> }
+
+const rejected = (message: string): GuardResult => ({ message, ok: false, shape: Option.none() })
 
 const syntaxMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -226,27 +235,35 @@ const finishInspection = (
 
 const selectOperation = (document: DocumentNode, options: InspectOptions): GuardResult | OperationDefinitionNode => {
   const operations = pipe(document.definitions, Arr.filter(isOperation))
-  const operation = chosenOperation(operations, options.operationName)
-  if (Option.isNone(operation)) {
-    return rejected(missingOperationMessage(operations))
-  }
-  const mismatch = rejectIfSome(kindMismatch(operation.value.operation, options.expect))
-  return Option.isSome(mismatch) ? mismatch.value : operation.value
+  return Option.getOrElse(chosenOperation(operations, options.operationName), () => rejected(missingOperationMessage(operations)))
 }
 
 const isGuardResult = (value: GuardResult | OperationDefinitionNode | DocumentNode): value is GuardResult => "ok" in value
 
-const inspectOperation = (document: DocumentNode, operation: OperationDefinitionNode, options: InspectOptions): GuardResult => {
-  const rootFields = publicRootFields({ fragments: fragmentMap(document), operation })
-  const countMessage = rejectIfSome(fieldCountMessage(rootFields.length))
-  if (Option.isSome(countMessage)) {
-    return countMessage.value
+const checkOperation = (input: {
+  readonly document: DocumentNode
+  readonly operation: OperationDefinitionNode
+  readonly options: InspectOptions
+  readonly rootFields: ReadonlyArray<string>
+}): GuardResult => {
+  const { document, operation, options, rootFields } = input
+  const refusal = rejectIfSome(
+    Option.firstSomeOf([kindMismatch(operation.operation, options.expect), fieldCountMessage(rootFields.length)]),
+  )
+  if (Option.isSome(refusal)) {
+    return refusal.value
   }
   const names = visitNames(document)
   return finishInspection(operation, rootFields, {
     selected: names.selected,
     usedKeys: collectKeys({ keys: names.usedKeys, value: options.variables }),
   })
+}
+
+const inspectOperation = (document: DocumentNode, operation: OperationDefinitionNode, options: InspectOptions): GuardResult => {
+  const rootFields = publicRootFields({ fragments: fragmentMap(document), operation })
+  const result = checkOperation({ document, operation, options, rootFields })
+  return result.ok ? result : Struct.assign(result, { shape: Option.some({ operation: operation.operation, rootFields }) })
 }
 
 const parseDocument = (query: string): GuardResult | DocumentNode => {
@@ -300,5 +317,5 @@ const missingScopes: {
   ),
 )
 
-export type { GuardResult, Inspection }
+export type { GuardResult, Inspection, OperationShape }
 export { inspect, missingScopes }

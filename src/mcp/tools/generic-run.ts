@@ -1,12 +1,13 @@
 /** Routes a caller-written GraphQL document to the tool that is allowed to run it. */
 import { Array as Arr, Effect, Option, Schema, String as Str, pipe } from "effect"
-import type { GuardResult, Inspection } from "#src/hardcover/guard.ts"
+import type { GuardResult, Inspection, OperationShape } from "#src/hardcover/guard.ts"
 import { inspect, missingScopes } from "#src/hardcover/guard.ts"
 import type { GraphQLParams } from "./generic-tools.ts"
 import { HardcoverError } from "#src/hardcover/errors.ts"
 import { OPERATIONS } from "#src/hardcover/api-index.ts"
 import { Session } from "#src/mcp/session.ts"
 import { call } from "./common.ts"
+import { logCall } from "./generic-log.ts"
 
 const CATALOG_PREFIX = "write:catalog"
 const DELETE_PREFIX = "delete_"
@@ -81,12 +82,10 @@ const GraphQLData = Schema.JsonObject
 const sendDocument = (params: typeof GraphQLParams.Type): Effect.Effect<unknown, HardcoverError, Session> =>
   call((hardcover) => hardcover.client.graphql(params.query, params.variables))
 
-const checked = (
-  options: Readonly<{ allow: Allowance; expect: OperationKind; params: typeof GraphQLParams.Type }>,
-): Effect.Effect<Inspection, HardcoverError, Session> =>
+const shapeOf = (result: GuardResult): Option.Option<OperationShape> => (result.ok ? Option.some(result.inspection) : result.shape)
+
+const checked = (result: GuardResult, allow: Allowance): Effect.Effect<Inspection, HardcoverError, Session> =>
   Effect.gen(function* checkDocument() {
-    const { allow, expect, params } = options
-    const result = inspect(params.query, { expect, operationName: params.operationName, variables: params.variables })
     if (isRejected(result)) {
       return yield* wrongTool(result.message)
     }
@@ -100,24 +99,29 @@ const checked = (
   })
 
 /**
- * Checks the document, then runs it when this tool is the one allowed to.
+ * Checks the document, then runs it when this tool is the one allowed to. Logs the call once, however it ends.
  * @param {object} options The expected kind, the allowed field class, and the caller's document.
  * @param {OperationKind} options.expect Whether the document must be a query or a mutation.
  * @param {Allowance} options.allow Which class of root field this tool accepts.
  * @param {typeof GraphQLParams.Type} options.params The caller's document and variables.
+ * @param {string} options.tool The tool's name, for the log.
  * @returns {Effect.Effect} The GraphQL `data`.
  */
 const runDocument = (
-  options: Readonly<{ allow: Allowance; expect: OperationKind; params: typeof GraphQLParams.Type }>,
+  options: Readonly<{ allow: Allowance; expect: OperationKind; params: typeof GraphQLParams.Type; tool: string }>,
 ): Effect.Effect<Readonly<{ data: Schema.JsonObject }>, HardcoverError, Session> =>
-  Effect.gen(function* runCheckedDocument() {
-    yield* checked(options)
-    const raw = yield* sendDocument(options.params)
-    // The client already turns a response without a `data` object into a defect; this only narrows the type.
-    const data = yield* Schema.decodeUnknownEffect(GraphQLData)(raw).pipe(
-      Effect.catchTag("SchemaError", () => Effect.die("Hardcover's response data was not an object")),
-    )
-    return { data }
+  Effect.suspend(() => {
+    const { allow, expect, params, tool } = options
+    const result = inspect(params.query, { expect, operationName: params.operationName, variables: params.variables })
+    return Effect.gen(function* runCheckedDocument() {
+      yield* checked(result, allow)
+      const raw = yield* sendDocument(params)
+      // The client already turns a response without a `data` object into a defect; this only narrows the type.
+      const data = yield* Schema.decodeUnknownEffect(GraphQLData)(raw).pipe(
+        Effect.catchTag("SchemaError", () => Effect.die("Hardcover's response data was not an object")),
+      )
+      return { data }
+    }).pipe(Effect.onExit((exit) => logCall({ exit, shape: shapeOf(result), tool })))
   })
 
 /**

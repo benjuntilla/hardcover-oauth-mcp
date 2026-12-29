@@ -84,9 +84,12 @@ const toolAllowed = (options: { readonly policy: ToolPolicy; readonly granted: R
 
 /**
  * Defects (bugs, Hardcover responses the code doesn't understand) are the only
- * failures logged, so they show up in Workers Issues. Expected failures reach
+ * failures reported, so they show up in Workers Issues. Expected failures reach
  * the agent as tool errors instead, and calling a method the server doesn't have
  * is the client's mistake. The message and stack carry no request data.
+ *
+ * There are no loggers, because Effect would log each defect a second time with its whole cause. The one other
+ * line this server writes, about generic GraphQL calls, goes straight to the console (`generic-log.ts`).
  */
 const ReportDefects = Layer.mergeAll(
   ErrorReporter.layer([
