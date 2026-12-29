@@ -6,17 +6,22 @@
  * something else. The refused request was never sent, or Hardcover answered it with a 429, so retrying is safe.
  *
  * Once a call has changed something it may wait as long as it needs. A change made of several requests, such as
- * reordering a list, would otherwise be left half done.
+ * reordering a list, would otherwise be left half done. The daily limit is the exception, since it can take hours.
+ *
+ * After a 429, a connection sends nothing more until the limit it names has reset. The SDK alone would send a request
+ * for every later call and be refused each time.
  */
-import { Duration, Effect, Option, Schema, String as Str, pipe } from "effect"
+import { Clock, Duration, Effect, Option, Schema, String as Str, pipe } from "effect"
+import { HardcoverClient, RateLimitError } from "@hardcover/sdk"
+import type { HttpResponse, Transport } from "@hardcover/sdk"
 import { AsyncLocalStorage } from "node:async_hooks"
-import { RateLimitError } from "@hardcover/sdk"
-import type { Transport } from "@hardcover/sdk"
 
 const MAX_WAIT_MS = 10_000
 const MS_PER_SECOND = 1000
 const NO_WAIT = 0
+const NO_RETRIES = 0
 const HTTP_OK = 200
+const HTTP_TOO_MANY_REQUESTS = 429
 const Document = Schema.fromJsonString(Schema.Struct({ query: Schema.String }))
 
 /**
@@ -30,25 +35,32 @@ const isMutation = (body: string): boolean =>
     Option.exists(({ query }) => pipe(query, Str.trimStart, Str.startsWith("mutation"))),
   )
 
+/** A wait for one of Hardcover's limits. */
+interface Wait {
+  readonly ms: number
+  readonly window: RateLimitError["window"]
+}
+
 /** What one tool call has waited so far, and whether it has changed anything. */
 class WaitBudget {
   #changed = false
   #waitedMs = NO_WAIT
 
-  /** From now on the call may wait as long as it needs. */
+  /** From now on the call may wait as long as it needs, except for the daily limit. */
   public recordChange(): void {
     this.#changed = true
   }
 
   /**
    * Counts a wait that is about to start.
-   * @param {number} ms How long it takes.
+   * @param {Wait} wait How long it takes, and for which limit.
    * @throws {RateLimitError} When the call would have waited too long in total.
    */
-  public spend(ms: number): void {
-    if (!this.#changed && this.#waitedMs + ms > MAX_WAIT_MS) {
+  public spend({ ms, window }: Wait): void {
+    const mayWaitLonger = this.#changed && window === "burst"
+    if (!mayWaitLonger && this.#waitedMs + ms > MAX_WAIT_MS) {
       const seconds = Math.ceil(ms / MS_PER_SECOND)
-      throw new RateLimitError(`Hardcover has no room for this request for ${seconds} seconds`, seconds, "burst", undefined, undefined)
+      throw new RateLimitError(`Hardcover has no room for this request for ${seconds} seconds`, seconds, window, undefined, undefined)
     }
     this.#waitedMs += ms
   }
@@ -73,30 +85,101 @@ const running = new AsyncLocalStorage<WaitBudget>()
 const withinBudget = <Result>({ attempt, waits }: SdkCall<Result>): Promise<Result> => running.run(waits, attempt)
 
 /**
- * The SDK client options that keep its waits within the budget.
+ * Waits within the running tool call's budget.
+ * @param {Wait} wait The wait.
+ * @returns {Effect.Effect<void>} Done after the wait. Dies with a `RateLimitError` at once when it is too long.
+ */
+const pause = (wait: Wait): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    running.getStore()?.spend(wait)
+    return Effect.sleep(Duration.millis(wait.ms))
+  })
+
+/**
+ * How long a failed request asks to wait.
+ * @param {unknown} error What the SDK threw.
+ * @returns {Option.Option<Wait>} The wait, or none for a failure that isn't a rate limit.
+ */
+const waitAsked = (error: unknown): Option.Option<Wait> =>
+  error instanceof RateLimitError ? Option.some({ ms: error.retryAfterSeconds * MS_PER_SECOND, window: error.window }) : Option.none()
+
+/**
+ * The SDK's own reading of a 429: which limit ran out, and for how long. The SDK doesn't export its header parser, so a
+ * client that only ever gets this answer reads it.
+ * @param {HttpResponse} response The 429.
+ * @returns {Effect.Effect<Option.Option<Wait>>} The wait it asks for.
+ */
+const readRefusal = (response: HttpResponse): Effect.Effect<Option.Option<Wait>> => {
+  const reader = new HardcoverClient({
+    maxRetries: NO_RETRIES,
+    token: "unused",
+    transport: { send: (): Promise<HttpResponse> => Promise.resolve(response) },
+  })
+  return Effect.promise(() => reader.graphql("query { __typename }").then(() => Option.none(), waitAsked))
+}
+
+/** The limit Hardcover last refused a connection for. */
+class Refusal {
+  #until = NO_WAIT
+  #window: Wait["window"] = "burst"
+
+  /**
+   * Holds a request back until the limit has reset.
+   * @returns {Effect.Effect<void>} Done once it has. Dies with a `RateLimitError` when that takes too long.
+   */
+  public clear(): Effect.Effect<void> {
+    return Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      this.#until > now
+        ? // Another call may have been refused in the meantime.
+          Effect.flatMap(pause({ ms: this.#until - now, window: this.#window }), () => this.clear())
+        : Effect.void,
+    )
+  }
+
+  /**
+   * Remembers a 429, unless the limit already known takes longer to reset.
+   * @param {HttpResponse} response The 429.
+   * @returns {Effect.Effect<void>} Done once remembered.
+   */
+  public record(response: HttpResponse): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* recordRefusal() {
+      const wait = yield* readRefusal(response)
+      const now = yield* Clock.currentTimeMillis
+      if (Option.isSome(wait) && now + wait.value.ms > this.#until) {
+        this.#until = now + wait.value.ms
+        this.#window = wait.value.window
+      }
+    })
+  }
+}
+
+/**
+ * The SDK client options that keep its waits within the budget, and hold requests back after a 429.
  * @param {Transport} transport How requests are sent.
  * @returns {object} The `sleep` and `transport` options.
  */
-const waitLimited = (transport: Transport): { readonly sleep: (ms: number) => Promise<void>; readonly transport: Transport } => ({
-  sleep: (ms) =>
-    Effect.runPromise(
-      Effect.suspend(() => {
-        running.getStore()?.spend(ms)
-        return Effect.sleep(Duration.millis(ms))
-      }),
-    ),
-  transport: {
-    send: (request) => {
-      const budget = running.getStore()
-      return transport.send(request).then((response) => {
-        if (response.status === HTTP_OK && isMutation(request.body)) {
-          budget?.recordChange()
-        }
-        return response
-      })
+const waitLimited = (transport: Transport): { readonly sleep: (ms: number) => Promise<void>; readonly transport: Transport } => {
+  const refusal = new Refusal()
+  return {
+    sleep: (ms) => Effect.runPromise(pause({ ms, window: "burst" })),
+    transport: {
+      // The request itself stays outside Effect: the SDK recognizes its transport's own failures.
+      send: (request) => {
+        const budget = running.getStore()
+        return Effect.runPromise(refusal.clear())
+          .then(() => transport.send(request))
+          .then((response) => {
+            if (response.status === HTTP_OK && isMutation(request.body)) {
+              budget?.recordChange()
+            }
+            return response.status === HTTP_TOO_MANY_REQUESTS
+              ? refusal.record(response).pipe(Effect.as(response), Effect.runPromise)
+              : response
+          })
+      },
     },
-  },
-})
+  }
+}
 
 /**
  * Application module, not a public API.

@@ -1,7 +1,7 @@
 /** How long a tool call waits for Hardcover's rate limit, against a scripted transport. */
 import { HardcoverClient, RateLimitError } from "@hardcover/sdk"
 import { WaitBudget, waitLimited } from "#src/hardcover/wait-limit.ts"
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
 import { Effect } from "effect"
 import type { HttpResponse } from "@hardcover/sdk"
 import { sdk } from "#src/hardcover/sdk.ts"
@@ -13,6 +13,9 @@ const LONG_WAIT_MS = 20_000
 const OK = 200
 const TOO_MANY_REQUESTS = 429
 const ONE_REQUEST = 1
+const TWO_REQUESTS = 2
+const MS_PER_SECOND = 1000
+const START = 1_000_000
 
 const answered: HttpResponse = { body: '{"data":{"me":[]}}', headers: {}, status: OK }
 
@@ -51,9 +54,9 @@ const failsAtOnce = Effect.gen(function* failsAtOnce() {
 
 const waitsAddUp = Effect.sync(() => {
   const waits = new WaitBudget()
-  waits.spend(SHORT_WAIT_MS)
+  waits.spend({ ms: SHORT_WAIT_MS, window: "burst" })
   expect(() => {
-    waits.spend(SHORT_WAIT_MS)
+    waits.spend({ ms: SHORT_WAIT_MS, window: "burst" })
   }).toThrow(RateLimitError)
 })
 
@@ -61,19 +64,62 @@ const changeLiftsLimit = Effect.gen(function* changeLiftsLimit() {
   const waits = new WaitBudget()
   yield* sdk({ attempt: () => scripted(answered).client.graphql(MUTATION), waits })
   expect(() => {
-    waits.spend(LONG_WAIT_MS)
+    waits.spend({ ms: LONG_WAIT_MS, window: "burst" })
   }).not.toThrow()
+})
+
+const changeKeepsDailyLimit = Effect.gen(function* changeKeepsDailyLimit() {
+  const waits = new WaitBudget()
+  yield* sdk({ attempt: () => scripted(answered).client.graphql(MUTATION), waits })
+  expect(() => {
+    waits.spend({ ms: LONG_WAIT_MS, window: "daily" })
+  }).toThrow(RateLimitError)
 })
 
 const readKeepsLimit = Effect.gen(function* readKeepsLimit() {
   const waits = new WaitBudget()
   yield* sdk({ attempt: () => scripted(answered).client.graphql(QUERY), waits })
   expect(() => {
-    waits.spend(LONG_WAIT_MS)
+    waits.spend({ ms: LONG_WAIT_MS, window: "burst" })
   }).toThrow(RateLimitError)
 })
 
+/** Each 429's headers, which limit they mean, and the seconds until it resets. */
+const REFUSALS: ReadonlyArray<readonly [string, Readonly<Record<string, string>>, string, number]> = [
+  ["the daily limit", { ratelimit: '"user";r=9;t=1, "daily";r=0;t=3600' }, "daily", 3600],
+  ["a 429 with only Retry-After", { "retry-after": "45" }, "burst", 45],
+]
+
+/**
+ * After a 429, later calls fail without a request until the limit resets.
+ * @param {Readonly<Record<string, string>>} headers The 429's headers.
+ * @param {string} window The limit they mean.
+ * @param {number} seconds The seconds until it resets.
+ * @returns {Effect.Effect<void>} The test.
+ */
+const holdsBack = (headers: Readonly<Record<string, string>>, window: string, seconds: number): Effect.Effect<void> =>
+  Effect.gen(function* holdsBack() {
+    setSystemTime(START)
+    const { client, sent } = scripted({ body: "{}", headers, status: TOO_MANY_REQUESTS })
+    const ask = sdk({ attempt: () => client.graphql(QUERY), waits: new WaitBudget() }).pipe(Effect.asVoid, Effect.flip, Effect.orDie)
+    yield* ask
+    const during = yield* ask
+    expect(during.message).toBe(`Hardcover's ${window} limit is spent. Wait ${seconds} seconds.`)
+    expect(sent()).toBe(ONE_REQUEST)
+    setSystemTime(START + seconds * MS_PER_SECOND)
+    yield* ask
+    expect(sent()).toBe(TWO_REQUESTS)
+  })
+
 describe("rate limit waits", () => {
+  afterEach(() => {
+    setSystemTime()
+  })
+
+  test.each(REFUSALS)("%s holds later requests back until it resets", (_name, headers, window, seconds) =>
+    Effect.runPromise(holdsBack(headers, window, seconds)),
+  )
+  test("a change doesn't make a call wait out the daily limit", () => Effect.runPromise(changeKeepsDailyLimit))
   test("a call that would wait too long fails at once with the time to wait", () => Effect.runPromise(failsAtOnce))
   test("waits add up over a call", () => Effect.runPromise(waitsAddUp))
   test("a call that has changed something waits as long as it needs", () => Effect.runPromise(changeLiftsLimit))

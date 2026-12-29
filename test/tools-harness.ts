@@ -49,11 +49,16 @@ const failure = (error: { readonly message: string }): Effect.Effect<typeof Http
   Effect.succeed({ body: { errors: [{ message: error.message }] }, headers: {}, status: OK })
 
 /**
- * The harness for a connection granted `scopes`, disposing its handler with the runtime.
- * @param {ReadonlySet<string>} scopes The scopes on the connection.
+ * The harness for a connection, disposing its handler with the runtime.
+ * @param {object} options The connection.
+ * @param {Readonly<Record<string, string>>} options.headers What Hardcover sends with every answer, such as its rate limits.
+ * @param {ReadonlySet<string>} options.scopes The scopes on the connection.
  * @returns {Layer.Layer<ToolHarness>} The harness layer.
  */
-const toolHarness = (scopes: ReadonlySet<string>): Layer.Layer<ToolHarness> =>
+const toolHarness = (options: {
+  readonly headers: Readonly<Record<string, string>>
+  readonly scopes: ReadonlySet<string>
+}): Layer.Layer<ToolHarness> =>
   Layer.effect(
     ToolHarness,
     Effect.gen(function* makeHarness() {
@@ -70,7 +75,7 @@ const toolHarness = (scopes: ReadonlySet<string>): Layer.Layer<ToolHarness> =>
               const kind = Str.trimStart(document.query)
               const sent = { mutation: Str.startsWith("mutation")(kind) }
               const data = yield* fake.graphql(document, sent)
-              const reply = { body: { data }, headers: {}, status: OK }
+              const reply = { body: { data }, headers: options.headers, status: OK }
               return reply
             }).pipe(Effect.catch(failure), Effect.flatMap(encode)),
           ),
@@ -80,7 +85,7 @@ const toolHarness = (scopes: ReadonlySet<string>): Layer.Layer<ToolHarness> =>
         hardcover: { client, userId: ME },
         hcUserId: ME,
         librarianRoles: ["librarian"],
-        scopes,
+        scopes: options.scopes,
         supporter: true,
         username: "reader",
       }

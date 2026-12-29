@@ -22,7 +22,7 @@ const DATA_PREFIX = "data:"
 const JSON_START = "{"
 const JSON_NULL_TEXT = "null"
 
-const runtime = ManagedRuntime.make(toolHarness(new Set(["read:me:content", "read:catalog"])))
+const runtime = ManagedRuntime.make(toolHarness({ headers: {}, scopes: new Set(["read:me:content", "read:catalog"]) }))
 
 const Initialized = Schema.Struct({ protocolVersion: Schema.String })
 const ToolList = Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) })

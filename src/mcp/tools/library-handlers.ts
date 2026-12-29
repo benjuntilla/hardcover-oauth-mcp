@@ -214,6 +214,10 @@ const markFinished = Effect.fn(function* finishBook(params: typeof MarkFinished.
   const entry = Predicate.isNull(existing)
     ? yield* call((hardcover) => hardcover.client.library.add(params.bookId, { status: UserBookStatus.Read }))
     : yield* call((hardcover) => hardcover.client.library.setStatus(existing.id, UserBookStatus.Read))
+  // The read goes last. If rating failed after it, trying the tool again would add a second read.
+  const rated = Predicate.isUndefined(params.rating)
+    ? entry
+    : yield* call((hardcover) => hardcover.client.library.rate(entry.id, params.rating ?? START))
   const reads = yield* call((hardcover) => hardcover.client.reads.list(entry.id))
   const open = pipe(
     reads,
@@ -222,9 +226,6 @@ const markFinished = Effect.fn(function* finishBook(params: typeof MarkFinished.
   const read = Option.isSome(open)
     ? yield* call((hardcover) => hardcover.client.reads.update(open.value.id, { finishedAt }))
     : yield* call((hardcover) => hardcover.client.reads.add(entry.id, { finishedAt }))
-  const rated = Predicate.isUndefined(params.rating)
-    ? entry
-    : yield* call((hardcover) => hardcover.client.library.rate(entry.id, params.rating ?? START))
   return { entry: rated, read }
 })
 
