@@ -43,6 +43,38 @@ interface ClientSource {
 }
 
 const MESSAGE_SEPARATOR = "; "
+const ONE = 1
+const SECONDS_PER_MINUTE = 60
+const SECONDS_PER_HOUR = 3600
+/** From two of a unit on, a wait is told in that unit. */
+const ENOUGH = 2
+
+const counted = (count: number, unit: string): string => `${count} ${unit}${count === ONE ? "" : "s"}`
+
+/**
+ * A wait as a person would say it, rounded up.
+ * @param {number} seconds The wait.
+ * @returns {string} Such as `30 seconds`, `about 5 minutes` or `about 10 hours`.
+ */
+const spoken = (seconds: number): string => {
+  if (seconds >= ENOUGH * SECONDS_PER_HOUR) {
+    return `about ${counted(Math.ceil(seconds / SECONDS_PER_HOUR), "hour")}`
+  }
+  return seconds >= ENOUGH * SECONDS_PER_MINUTE
+    ? `about ${counted(Math.ceil(seconds / SECONDS_PER_MINUTE), "minute")}`
+    : counted(Math.ceil(seconds), "second")
+}
+
+/**
+ * What to tell the agent about a spent limit.
+ * @param {RateLimitError} error The refusal.
+ * @returns {string} Which limit ran out, and when to call again.
+ */
+const limitAdvice = ({ retryAfterSeconds, window }: RateLimitError): string =>
+  window === "daily"
+    ? `Hardcover's daily limit for this account is used up. It resets in ${spoken(retryAfterSeconds)}. Don't call Hardcover tools until then.`
+    : `Hardcover's per-minute limit for this account is used up. Wait ${spoken(retryAfterSeconds)} before calling Hardcover tools again.`
+
 const ADVICE: Readonly<Record<string, (error: SdkHardcoverError) => string>> = {
   ActionError: (error) =>
     error instanceof ActionError ? `Hardcover: ${pipe(error.messages, Arr.join(MESSAGE_SEPARATOR))}` : error.message,
@@ -59,10 +91,7 @@ const ADVICE: Readonly<Record<string, (error: SdkHardcoverError) => string>> = {
   NetworkError: (error) =>
     `${error.message}${error instanceof NetworkError && error.mayHaveSucceeded ? " The change may or may not have been applied; check before retrying." : ""}`,
   NotFoundError: (error) => error.message,
-  RateLimitError: (error) =>
-    error instanceof RateLimitError
-      ? `Hardcover's ${error.window} limit is spent. Wait ${error.retryAfterSeconds} seconds.`
-      : error.message,
+  RateLimitError: (error) => (error instanceof RateLimitError ? limitAdvice(error) : error.message),
   RequestTooLargeError: () => "The request has more top-level fields than this account's burst limit. Split it.",
   ScopeError: (error) =>
     error instanceof ScopeError

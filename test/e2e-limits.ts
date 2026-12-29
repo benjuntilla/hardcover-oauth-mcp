@@ -71,7 +71,7 @@ const hardcoverLimit = Effect.gen(function* shareHardcoverLimit() {
     const response = yield* bookTitle(tokens.access_token)
     const { result } = yield* decodeJson({ response, schema: ToolResult })
     expect(result.isError).toBe(true)
-    expect(result.content.at(0)?.text).toContain("limit is spent")
+    expect(result.content.at(0)?.text).toContain("per-minute limit for this account is used up")
   }
   expect(mock.calls).toHaveLength(before)
 })

@@ -89,27 +89,33 @@ const readKeepsLimit = Effect.gen(function* readKeepsLimit() {
   }).toThrow(RateLimitError)
 })
 
-/** Each 429's headers, which limit they mean, and the seconds until it resets. */
+/** Each 429's headers, what the agent is told, and the seconds until the limit resets. */
 const REFUSALS: ReadonlyArray<readonly [string, Readonly<Record<string, string>>, string, number]> = [
-  ["the daily limit", { ratelimit: '"user";r=9;t=1, "daily";r=0;t=3600' }, "daily", 3600],
-  ["a 429 with only Retry-After", { "retry-after": "45" }, "burst", 45],
+  [
+    "the daily limit",
+    { ratelimit: '"user";r=9;t=1, "daily";r=0;t=36000' },
+    "It resets in about 10 hours. Don't call Hardcover tools until then.",
+    36_000,
+  ],
+  ["a 429 with only Retry-After", { "retry-after": "45" }, "Wait 45 seconds before calling", 45],
+  ["a 429 that asks for minutes", { "retry-after": "290" }, "Wait about 5 minutes before calling", 290],
 ]
 
 /**
  * After a 429, later calls fail without a request until the limit resets.
  * @param {Readonly<Record<string, string>>} headers The 429's headers.
- * @param {string} window The limit they mean.
+ * @param {string} advice What the agent is told.
  * @param {number} seconds The seconds until it resets.
  * @returns {Effect.Effect<void>} The test.
  */
-const holdsBack = (headers: Readonly<Record<string, string>>, window: string, seconds: number): Effect.Effect<void> =>
+const holdsBack = (headers: Readonly<Record<string, string>>, advice: string, seconds: number): Effect.Effect<void> =>
   Effect.gen(function* holdsBack() {
     setSystemTime(START)
     const { client, sent } = scripted({ body: "{}", headers, status: TOO_MANY_REQUESTS })
     const ask = sdk({ attempt: () => client.graphql(QUERY), waits: new WaitBudget() }).pipe(Effect.asVoid, Effect.flip, Effect.orDie)
     yield* ask
     const during = yield* ask
-    expect(during.message).toBe(`Hardcover's ${window} limit is spent. Wait ${seconds} seconds.`)
+    expect(during.message).toContain(advice)
     expect(sent()).toBe(ONE_REQUEST)
     setSystemTime(START + seconds * MS_PER_SECOND)
     yield* ask
@@ -159,8 +165,8 @@ describe("rate limit waits", () => {
     setSystemTime()
   })
 
-  test.each(REFUSALS)("%s holds later requests back until it resets", (_name, headers, window, seconds) =>
-    Effect.runPromise(holdsBack(headers, window, seconds)),
+  test.each(REFUSALS)("%s holds later requests back until it resets", (_name, headers, advice, seconds) =>
+    Effect.runPromise(holdsBack(headers, advice, seconds)),
   )
   test("a 429 stops the account's other connections, without a request, until it resets", () => Effect.runPromise(stopsOthers))
   test("a connection keeps its own block when the account's can't be reached", () => Effect.runPromise(keepsOwn))
