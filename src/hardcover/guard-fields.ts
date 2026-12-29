@@ -5,7 +5,8 @@ import { Kind, visit } from "graphql"
 
 interface Walk {
   readonly fragments: ReadonlyMap<string, FragmentDefinitionNode>
-  readonly seen: ReadonlySet<string>
+  /** Fragments already walked. GraphQL collects each one once, however often it is spread; walking every spread takes exponential time. */
+  readonly seen: Set<string>
 }
 
 const isField = (selection: SelectionNode): selection is Extract<SelectionNode, { readonly kind: typeof Kind.FIELD }> =>
@@ -34,7 +35,8 @@ const walkFields = (selectionSet: SelectionSetNode, walk: Walk): ReadonlyArray<s
       if (Predicate.isUndefined(fragment)) {
         return []
       }
-      return walkFields(fragment.selectionSet, { fragments: walk.fragments, seen: new Set([...walk.seen, selection.name.value]) })
+      walk.seen.add(selection.name.value)
+      return walkFields(fragment.selectionSet, walk)
     }),
   )
 
